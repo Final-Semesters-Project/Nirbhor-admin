@@ -7,12 +7,12 @@ import React from "react";
  * A refined, modern tech emblem inspired by seamless connection, reliability,
  * and service trust. Clean geometric loops meeting in harmony.
  */
-export default function NirbhorLogo({ 
+export default function NirbhorLogo({
   variant = "dark", // "dark" (emerald icon + dark text), "light" (white/mint icon + white text), "icon-only"
   size = "md", // "sm", "md", "lg", "xl"
   showAdminBadge = false,
   subtitle = null,
-  className = "" 
+  className = ""
 }) {
   const iconSizes = {
     sm: "w-8 h-8",
@@ -34,9 +34,8 @@ export default function NirbhorLogo({
     <div className={`inline-flex items-center gap-3 select-none ${className}`}>
       {/* Official Brand Logo Image */}
       <div
-        className={`relative shrink-0 flex items-center justify-center overflow-hidden rounded-xl ${
-          iconSizes[size] || iconSizes.md
-        } ${isLight ? "ring-1 ring-white/20" : "shadow-sm border border-emerald-900/10"}`}
+        className={`relative shrink-0 flex items-center justify-center overflow-hidden rounded-xl ${iconSizes[size] || iconSizes.md
+          } ${isLight ? "ring-1 ring-white/20" : "shadow-sm border border-emerald-900/10"}`}
       >
         <img
           src="/images/logo.png"
@@ -50,9 +49,8 @@ export default function NirbhorLogo({
         <div className="flex flex-col leading-tight">
           <div className="flex items-center gap-2">
             <span
-              className={`${textSizes[size] || textSizes.md} font-bold ${
-                isLight ? "text-white" : "text-[#165a46]"
-              }`}
+              className={`${textSizes[size] || textSizes.md} font-bold ${isLight ? "text-white" : "text-[#165a46]"
+                }`}
               style={{
                 fontFamily: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
                 letterSpacing: "-0.035em"
@@ -64,11 +62,10 @@ export default function NirbhorLogo({
             {/* Optional Admin Badge - strictly false on login screen */}
             {showAdminBadge && (
               <span
-                className={`text-[9px] uppercase tracking-wider font-bold px-1.5 py-0.5 rounded ${
-                  isLight
-                    ? "bg-white/20 text-emerald-100"
-                    : "bg-emerald-100 text-emerald-800"
-                }`}
+                className={`text-[9px] uppercase tracking-wider font-bold px-1.5 py-0.5 rounded ${isLight
+                  ? "bg-white/20 text-emerald-100"
+                  : "bg-emerald-100 text-emerald-800"
+                  }`}
               >
                 Admin
               </span>
@@ -77,9 +74,8 @@ export default function NirbhorLogo({
 
           {subtitle && (
             <span
-              className={`text-[11px] font-medium tracking-wide ${
-                isLight ? "text-emerald-100/75" : "text-gray-500"
-              }`}
+              className={`text-[11px] font-medium tracking-wide ${isLight ? "text-emerald-100/75" : "text-gray-500"
+                }`}
             >
               {subtitle}
             </span>
