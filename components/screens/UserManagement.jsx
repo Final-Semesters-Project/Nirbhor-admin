@@ -70,7 +70,7 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
   const [selectedUserModal, setSelectedUserModal] = useState(null);
   const [previewImage, setPreviewImage] = useState(null);
   const [toastMessage, setToastMessage] = useState(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [isLoadingDetail, setIsLoadingDetail] = useState(false);
   const [isTogglingId, setIsTogglingId] = useState(null);
 
@@ -82,76 +82,99 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
   };
 
   // Fetch users from API (GET /api/v1/admin/users)
-  const fetchUsers = useCallback(async () => {
+  const requestUsers = useCallback(async () => {
+    const roleParam = roleFilter === "All" ? null : roleFilter.toLowerCase();
+    const statusParam =
+      statusFilter === "All Status" ? null : statusFilter === "Active";
+
+    const data = await adminService.getUsers(
+      roleParam,
+      statusParam,
+      currentPage,
+      pageSize
+    );
+
+    const itemsList = Array.isArray(data)
+      ? data
+      : Array.isArray(data?.items)
+      ? data.items
+      : [];
+
+    const mapped = itemsList.map((u) => {
+      const id = String(u.user_id || u.id);
+      const name = u.name_en || u.name_bn || "User";
+      const roleLabel =
+        typeof u.role === "string"
+          ? u.role.charAt(0).toUpperCase() + u.role.slice(1).toLowerCase()
+          : "User";
+
+      return {
+        id,
+        user_id: id,
+        name,
+        name_en: u.name_en,
+        name_bn: u.name_bn,
+        phone: u.phone || "N/A",
+        role: roleLabel,
+        roleRaw: u.role || "user",
+        joinedDate: formatDate(u.created_at),
+        created_at: u.created_at,
+        last_active_at: u.last_active_at,
+        lastActive: formatTimeAgo(u.last_active_at),
+        status: u.is_active ? "Active" : "Suspended",
+        is_active: Boolean(u.is_active),
+        avatar:
+          u.photo_url ||
+          `https://ui-avatars.com/api/?name=${encodeURIComponent(
+            name
+          )}&background=16654e&color=fff&size=128`,
+      };
+    });
+
+    const total =
+      typeof data?.total === "number" ? data.total : mapped.length;
+    const pages =
+      typeof data?.total_pages === "number" && data.total_pages > 0
+        ? data.total_pages
+        : Math.max(1, Math.ceil(total / pageSize));
+
+    return { mapped, total, pages };
+  }, [roleFilter, statusFilter, currentPage, pageSize]);
+
+  const applyUsersResult = ({ mapped, total, pages }) => {
+    setUsers(mapped);
+    setTotalCount(total);
+    setTotalPages(pages);
+  };
+
+  const fetchUsers = async () => {
     setIsLoading(true);
     try {
-      const roleParam = roleFilter === "All" ? null : roleFilter.toLowerCase();
-      const statusParam =
-        statusFilter === "All Status" ? null : statusFilter === "Active";
-
-      const data = await adminService.getUsers(
-        roleParam,
-        statusParam,
-        currentPage,
-        pageSize
-      );
-
-      const itemsList = Array.isArray(data)
-        ? data
-        : Array.isArray(data?.items)
-        ? data.items
-        : [];
-
-      const mapped = itemsList.map((u) => {
-        const id = String(u.user_id || u.id);
-        const name = u.name_en || u.name_bn || "User";
-        const roleLabel =
-          typeof u.role === "string"
-            ? u.role.charAt(0).toUpperCase() + u.role.slice(1).toLowerCase()
-            : "User";
-
-        return {
-          id,
-          user_id: id,
-          name,
-          name_en: u.name_en,
-          name_bn: u.name_bn,
-          phone: u.phone || "N/A",
-          role: roleLabel,
-          roleRaw: u.role || "user",
-          joinedDate: formatDate(u.created_at),
-          created_at: u.created_at,
-          last_active_at: u.last_active_at,
-          lastActive: formatTimeAgo(u.last_active_at),
-          status: u.is_active ? "Active" : "Suspended",
-          is_active: Boolean(u.is_active),
-          avatar:
-            u.photo_url ||
-            `https://ui-avatars.com/api/?name=${encodeURIComponent(
-              name
-            )}&background=16654e&color=fff&size=128`,
-        };
-      });
-
-      setUsers(mapped);
-      const total =
-        typeof data?.total === "number" ? data.total : mapped.length;
-      setTotalCount(total);
-      setTotalPages(
-        typeof data?.total_pages === "number" && data.total_pages > 0
-          ? data.total_pages
-          : Math.max(1, Math.ceil(total / pageSize))
-      );
+      const result = await requestUsers();
+      applyUsersResult(result);
     } catch (err) {
       console.warn("Could not fetch users from API:", err);
     } finally {
       setIsLoading(false);
     }
-  }, [roleFilter, statusFilter, currentPage, pageSize]);
+  };
 
   useEffect(() => {
-    fetchUsers();
-  }, [fetchUsers]);
+    let active = true;
+    requestUsers()
+      .then((result) => {
+        if (active) applyUsersResult(result);
+      })
+      .catch((err) => {
+        console.warn("Could not fetch users from API:", err);
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [requestUsers]);
 
   // Toggle user status (Active <-> Suspended)
   const handleToggleStatus = async (userId) => {
@@ -317,6 +340,7 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
             <select
               value={roleFilter}
               onChange={(e) => {
+                setIsLoading(true);
                 setRoleFilter(e.target.value);
                 setCurrentPage(1);
               }}
@@ -325,7 +349,6 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
               <option value="All">All Roles</option>
               <option value="Provider">Provider</option>
               <option value="Seeker">Seeker</option>
-              <option value="Admin">Admin</option>
             </select>
           </div>
 
@@ -337,6 +360,7 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
             <select
               value={statusFilter}
               onChange={(e) => {
+                setIsLoading(true);
                 setStatusFilter(e.target.value);
                 setCurrentPage(1);
               }}
@@ -366,7 +390,18 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100 text-sm">
-              {filteredUsers.length === 0 ? (
+              {isLoading ? (
+                <tr>
+                  <td colSpan={7} className="py-12 text-center text-gray-500">
+                    <div className="flex flex-col items-center justify-center">
+                      <div className="w-8 h-8 border-3 border-[#16654e]/30 border-t-[#16654e] rounded-full animate-spin mx-auto mb-3" />
+                      <p className="text-xs font-semibold text-gray-500">
+                        Loading users from server...
+                      </p>
+                    </div>
+                  </td>
+                </tr>
+              ) : filteredUsers.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-12 text-center text-gray-500">
                     <div className="flex flex-col items-center justify-center">
@@ -510,7 +545,10 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
 
           <div className="flex items-center gap-1 font-medium">
             <button
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              onClick={() => {
+                setIsLoading(true);
+                setCurrentPage((p) => Math.max(1, p - 1));
+              }}
               disabled={currentPage <= 1 || isLoading}
               className="p-1.5 rounded-md hover:bg-gray-100 text-gray-600 disabled:opacity-30 cursor-pointer"
             >
@@ -521,7 +559,12 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
               (pageNum) => (
                 <button
                   key={pageNum}
-                  onClick={() => setCurrentPage(pageNum)}
+                  onClick={() => {
+                    if (pageNum !== currentPage) {
+                      setIsLoading(true);
+                      setCurrentPage(pageNum);
+                    }
+                  }}
                   disabled={isLoading}
                   className={`w-7 h-7 rounded-md flex items-center justify-center cursor-pointer ${
                     currentPage === pageNum
@@ -538,7 +581,12 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
               <>
                 <span className="px-1 text-gray-400">...</span>
                 <button
-                  onClick={() => setCurrentPage(totalPages)}
+                  onClick={() => {
+                    if (totalPages !== currentPage) {
+                      setIsLoading(true);
+                      setCurrentPage(totalPages);
+                    }
+                  }}
                   disabled={isLoading}
                   className={`w-7 h-7 rounded-md flex items-center justify-center cursor-pointer ${
                     currentPage === totalPages
@@ -552,7 +600,10 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
             )}
 
             <button
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              onClick={() => {
+                setIsLoading(true);
+                setCurrentPage((p) => Math.min(totalPages, p + 1));
+              }}
               disabled={currentPage >= totalPages || isLoading}
               className="p-1.5 rounded-md hover:bg-gray-100 text-gray-600 disabled:opacity-30 cursor-pointer"
             >

@@ -17,16 +17,20 @@ export default function AnalyticsScreen() {
   const [downloadToast, setDownloadToast] = useState(false);
   const [hoveredDay, setHoveredDay] = useState(null);
   const [analyticsData, setAnalyticsData] = useState(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
 
   // Fetch live analytics from /api/v1/admin/analytics
+  const applyAnalyticsResponse = (data) => {
+    if (data && typeof data === "object") {
+      setAnalyticsData(data);
+    }
+  };
+
   const fetchAnalytics = async () => {
     setIsLoading(true);
     try {
       const data = await adminService.getAnalytics();
-      if (data && typeof data === "object") {
-        setAnalyticsData(data);
-      }
+      applyAnalyticsResponse(data);
     } catch (err) {
       console.warn("Could not fetch live analytics:", err);
     } finally {
@@ -35,7 +39,21 @@ export default function AnalyticsScreen() {
   };
 
   useEffect(() => {
-    fetchAnalytics();
+    let active = true;
+    adminService
+      .getAnalytics()
+      .then((data) => {
+        if (active) applyAnalyticsResponse(data);
+      })
+      .catch((err) => {
+        console.warn("Could not fetch live analytics:", err);
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Compute metrics from live API data
@@ -91,11 +109,15 @@ export default function AnalyticsScreen() {
   const weeklyData = rawWeeks.map((b, idx) => {
     const date = b.week_start ? new Date(b.week_start) : null;
     const isValidDate = date && !isNaN(date.getTime());
+    const endDate = isValidDate
+      ? new Date(date.getFullYear(), date.getMonth(), date.getDate() + 6)
+      : null;
+
     const dayLabel = isValidDate
-      ? date.toLocaleDateString("en-US", { weekday: "short" })
+      ? `${date.toLocaleDateString("en-US", { weekday: "short" })} - ${endDate.toLocaleDateString("en-US", { weekday: "short" })}`
       : `W${idx + 1}`;
     const dateLabel = isValidDate
-      ? date.toLocaleDateString("en-US", { month: "short", day: "numeric" })
+      ? `${date.toLocaleDateString("en-US", { month: "short", day: "numeric" })} - ${endDate.toLocaleDateString("en-US", { month: "short", day: "numeric" })}`
       : `Week ${idx + 1}`;
     const count = typeof b.count === "number" ? b.count : 0;
     const heightPercent =
@@ -190,7 +212,16 @@ export default function AnalyticsScreen() {
         </div>
       </div>
 
-      {/* 4 KPI Stat Cards */}
+      {isLoading ? (
+        <div className="p-12 text-center bg-white rounded-2xl border border-gray-200/90 shadow-2xs">
+          <div className="w-8 h-8 border-3 border-[#16654e]/30 border-t-[#16654e] rounded-full animate-spin mx-auto mb-3" />
+          <p className="text-xs font-semibold text-gray-500">
+            Loading analytics from server...
+          </p>
+        </div>
+      ) : (
+        <>
+          {/* 4 KPI Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Card 1: TOTAL USERS */}
         <div className="bg-white rounded-2xl border border-gray-200/90 p-5 shadow-2xs">
@@ -431,6 +462,8 @@ export default function AnalyticsScreen() {
           </div>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }
