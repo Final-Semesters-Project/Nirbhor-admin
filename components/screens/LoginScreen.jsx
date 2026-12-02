@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import NirbhorLogo from "../branding/NirbhorLogo";
-import { Eye, EyeOff, ArrowRight } from "lucide-react";
+import { Eye, EyeOff, ArrowRight, AlertCircle } from "lucide-react";
 import { adminService } from "@/lib/adminService";
 
 export default function LoginScreen({ onLoginSuccess }) {
@@ -11,13 +11,31 @@ export default function LoginScreen({ onLoginSuccess }) {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
+  const [toastMessage, setToastMessage] = useState(null);
+  const toastTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  const showToast = (message) => {
+    setToastMessage(message);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => {
+      setToastMessage(null);
+    }, 4000);
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
 
     if (!username.trim() || !password.trim()) {
-      setError("Please fill in both phone/username and password.");
+      const msg = "Please fill in both phone/username and password.";
+      setError(msg);
+      showToast(msg);
       return;
     }
 
@@ -34,14 +52,21 @@ export default function LoginScreen({ onLoginSuccess }) {
       });
     } catch (err) {
       setIsLoading(false);
-      setError(
-        err.message || "Login failed. Please verify your credentials."
-      );
+      const message = err.message || "Login failed. Please verify your credentials.";
+      setError(message);
+      showToast(message);
     }
   };
 
   return (
     <div className="min-h-screen w-full bg-[#f4f7f5] flex flex-col items-center justify-center p-4 relative overflow-hidden">
+      {/* Toast Notification */}
+      {toastMessage && (
+        <div className="fixed bottom-6 right-6 z-50 bg-gray-900 text-white text-xs font-semibold px-4 py-3 rounded-xl shadow-2xl border border-red-500/40 flex items-center gap-2.5 animate-in fade-in slide-in-from-bottom-2">
+          <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
       {/* Decorative ambient background */}
       <div className="absolute -top-40 -right-40 w-96 h-96 bg-emerald-100/50 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute -bottom-40 -left-40 w-96 h-96 bg-teal-100/50 rounded-full blur-3xl pointer-events-none" />
@@ -105,13 +130,6 @@ export default function LoginScreen({ onLoginSuccess }) {
                 >
                   PASSWORD
                 </label>
-                <button
-                  type="button"
-                  onClick={() => alert("Password reset link has been dispatched to authorized administrators.")}
-                  className="text-xs font-semibold text-[#16654e] hover:text-[#0f4434] transition hover:underline"
-                >
-                  Forgot Password?
-                </button>
               </div>
               <div className="relative">
                 <input

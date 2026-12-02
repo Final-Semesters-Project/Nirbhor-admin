@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
   Search,
   Eye,
@@ -74,7 +74,8 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
   const [isLoadingDetail, setIsLoadingDetail] = useState(false);
   const [isTogglingId, setIsTogglingId] = useState(null);
 
-  const pageSize = 10;
+  const [pageSize, setPageSize] = useState(20);
+  const photoRequestSeqRef = useRef(0);
 
   const showToast = (msg) => {
     setToastMessage(msg);
@@ -108,6 +109,10 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
           ? u.role.charAt(0).toUpperCase() + u.role.slice(1).toLowerCase()
           : "User";
 
+      const fallbackAvatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(
+        name
+      )}&background=16654e&color=fff&size=128`;
+
       return {
         id,
         user_id: id,
@@ -123,11 +128,9 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
         lastActive: formatTimeAgo(u.last_active_at),
         status: u.is_active ? "Active" : "Suspended",
         is_active: Boolean(u.is_active),
-        avatar:
-          u.photo_url ||
-          `https://ui-avatars.com/api/?name=${encodeURIComponent(
-            name
-          )}&background=16654e&color=fff&size=128`,
+        photo_url: u.photo_url || null,
+        fallbackAvatar,
+        avatar: u.photo_url || fallbackAvatar,
       };
     });
 
@@ -141,11 +144,46 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
     return { mapped, total, pages };
   }, [roleFilter, statusFilter, currentPage, pageSize]);
 
-  const applyUsersResult = ({ mapped, total, pages }) => {
-    setUsers(mapped);
-    setTotalCount(total);
-    setTotalPages(pages);
-  };
+  const enrichProviderPhotos = useCallback(async (mappedUsers) => {
+    const seq = ++photoRequestSeqRef.current;
+    const providersWithoutPhoto = mappedUsers.filter(
+      (u) => u.roleRaw?.toLowerCase() === "provider" && !u.photo_url
+    );
+    if (providersWithoutPhoto.length === 0) return;
+
+    const results = await Promise.allSettled(
+      providersWithoutPhoto.map((u) => adminService.getUserDetail(u.id))
+    );
+
+    if (seq !== photoRequestSeqRef.current) return;
+
+    const photoMap = {};
+    results.forEach((res, idx) => {
+      if (res.status === "fulfilled" && res.value?.photo_url) {
+        photoMap[providersWithoutPhoto[idx].id] = res.value.photo_url;
+      }
+    });
+
+    if (Object.keys(photoMap).length === 0) return;
+
+    setUsers((prev) =>
+      prev.map((u) =>
+        photoMap[u.id]
+          ? { ...u, avatar: photoMap[u.id], photo_url: photoMap[u.id] }
+          : u
+      )
+    );
+  }, []);
+
+  const applyUsersResult = useCallback(
+    ({ mapped, total, pages }) => {
+      setUsers(mapped);
+      setTotalCount(total);
+      setTotalPages(pages);
+      enrichProviderPhotos(mapped);
+    },
+    [enrichProviderPhotos]
+  );
 
   const fetchUsers = async () => {
     setIsLoading(true);
@@ -174,7 +212,7 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
     return () => {
       active = false;
     };
-  }, [requestUsers]);
+  }, [requestUsers, applyUsersResult]);
 
   // Toggle user status (Active <-> Suspended)
   const handleToggleStatus = async (userId) => {
@@ -269,15 +307,14 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
     }
   };
 
-  // Client-side search filtering
+  // Client-side search filtering (only by name and phone number)
   const filteredUsers = users.filter((user) => {
     if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase();
+    const q = searchQuery.trim().toLowerCase();
     return (
-      user.name.toLowerCase().includes(q) ||
-      user.phone.includes(q) ||
-      user.id.toLowerCase().includes(q) ||
-      user.role.toLowerCase().includes(q)
+      (user.name || "").toLowerCase().includes(q) ||
+      (user.name_bn || "").toLowerCase().includes(q) ||
+      (user.phone || "").toLowerCase().includes(q)
     );
   });
 
@@ -324,7 +361,7 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
               <input
                 type="text"
-                placeholder="Search by name, phone, or user ID..."
+                placeholder="Search by name or phone number..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full pl-9 pr-3 py-2 bg-white border border-gray-200 rounded-xl text-xs text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#16654e]"
@@ -432,15 +469,15 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
                           <img
                             src={user.avatar}
                             alt={user.name}
+                            onError={(e) => {
+                              if (user.fallbackAvatar && e.currentTarget.src !== user.fallbackAvatar) {
+                                e.currentTarget.src = user.fallbackAvatar;
+                              }
+                            }}
                             className="w-10 h-10 rounded-xl object-cover border border-gray-200 shrink-0"
                           />
-                          <div>
-                            <div className="font-semibold text-gray-900 leading-tight">
-                              {user.name}
-                            </div>
-                            <div className="text-[11px] text-gray-400 font-mono mt-0.5">
-                              ID: {user.id.slice(0, 13)}...
-                            </div>
+                          <div className="font-semibold text-gray-900 leading-tight">
+                            {user.name}
                           </div>
                         </div>
                       </td>
@@ -539,8 +576,33 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
 
         {/* Pagination */}
         <div className="py-3.5 px-6 border-t border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-gray-500">
-          <div>
-            Showing {filteredUsers.length} of {totalCount} users
+          <div className="flex flex-wrap items-center gap-3">
+            <span>
+              Showing {filteredUsers.length} of {totalCount} users
+            </span>
+            <div className="flex items-center gap-1.5">
+              <label htmlFor="users-page-size" className="text-gray-500">
+                Per page:
+              </label>
+              <select
+                id="users-page-size"
+                value={pageSize}
+                disabled={isLoading}
+                onChange={(e) => {
+                  const nextSize = Number(e.target.value);
+                  setIsLoading(true);
+                  setPageSize(nextSize);
+                  setCurrentPage(1);
+                }}
+                className="px-2 py-1 rounded-lg border border-gray-200 bg-white text-gray-700 font-medium text-xs focus:outline-none focus:ring-2 focus:ring-[#16654e]/20 focus:border-[#16654e] cursor-pointer disabled:opacity-50"
+              >
+                {[10, 20, 50, 100].map((size) => (
+                  <option key={size} value={size}>
+                    {size}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <div className="flex items-center gap-1 font-medium">

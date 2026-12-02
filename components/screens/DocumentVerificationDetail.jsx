@@ -157,6 +157,7 @@ export default function DocumentVerificationDetail({
             <div className="flex items-start gap-4">
               <div className="w-14 h-14 rounded-2xl bg-gray-100 flex items-center justify-center border border-gray-200 text-gray-500 shrink-0 overflow-hidden">
                 {profilePhotoUrl ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
                   <img
                     src={profilePhotoUrl}
                     alt={applicant.name}
@@ -221,6 +222,7 @@ export default function DocumentVerificationDetail({
                 className="relative rounded-xl overflow-hidden aspect-4/5 max-h-[380px] bg-gray-100 border border-gray-200 cursor-pointer group"
                 title="Click to view full screen"
               >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={profilePhotoUrl}
                   alt="Profile Picture"
@@ -284,6 +286,7 @@ export default function DocumentVerificationDetail({
                   className="relative rounded-xl overflow-hidden border border-gray-200 min-h-[220px] bg-gray-50 flex items-center justify-center p-3 cursor-pointer group"
                   title="Click to view full screen"
                 >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={nidFrontUrl}
                     alt="NID Front"
@@ -348,6 +351,7 @@ export default function DocumentVerificationDetail({
                   className="relative rounded-xl overflow-hidden border border-gray-200 min-h-[220px] bg-gray-50 flex items-center justify-center p-3 cursor-pointer group"
                   title="Click to view full screen"
                 >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={nidBackUrl}
                     alt="NID Back"
@@ -485,9 +489,8 @@ export default function DocumentVerificationDetail({
                 <button
                   type="submit"
                   disabled={!rejectionReason.trim() || isProcessing}
-                  className="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition cursor-pointer shadow-sm disabled:opacity-50 flex items-center gap-1.5"
+                  className="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition cursor-pointer shadow-sm"
                 >
-                  <X className="w-4 h-4" />
                   <span>{isProcessing ? "Submitting..." : "Submit Rejection"}</span>
                 </button>
               </div>
@@ -519,6 +522,7 @@ export default function DocumentVerificationDetail({
               </button>
             </div>
             <div className="p-2 sm:p-4 flex flex-col items-center justify-center bg-gray-950/5 rounded-xl max-h-[75vh] overflow-auto">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={selectedImageModal}
                 alt="Document Full View"

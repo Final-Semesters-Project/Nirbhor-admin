@@ -49,12 +49,12 @@ export default function ReportsAndFlags({
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [activeModalData, setActiveModalData] = useState(null);
   const [toastMessage, setToastMessage] = useState(null);
   const [isProcessing, setIsProcessing] = useState(false);
 
-  const pageSize = 10;
+  const [pageSize, setPageSize] = useState(20);
 
   const showToast = (msg) => {
     setToastMessage(msg);
@@ -62,9 +62,8 @@ export default function ReportsAndFlags({
   };
 
   // Fetch reports directly from API (/api/v1/admin/reports)
-  const fetchReports = useCallback(async (page = 1) => {
-    setIsLoading(true);
-    try {
+  const requestReports = useCallback(
+    async (page = 1) => {
       const data = await adminService.getReports(null, page, pageSize);
       const list = Array.isArray(data)
         ? data
@@ -72,37 +71,59 @@ export default function ReportsAndFlags({
         ? data.items
         : [];
 
+      const total =
+        typeof data?.total === "number" ? data.total : list.length;
+      const pages =
+        typeof data?.total_pages === "number" && data.total_pages > 0
+          ? data.total_pages
+          : Math.max(1, Math.ceil(total / pageSize));
+
+      return { list, total, pages };
+    },
+    [pageSize]
+  );
+
+  const applyReportsResult = useCallback(
+    ({ list, total, pages }) => {
       setItems(list);
       if (setReports) {
         setReports(list);
       }
-
-      const total =
-        typeof data?.total === "number" ? data.total : list.length;
       setTotalCount(total);
-      setTotalPages(
-        typeof data?.total_pages === "number" && data.total_pages > 0
-          ? data.total_pages
-          : Math.max(1, Math.ceil(total / pageSize))
-      );
+      setTotalPages(pages);
+    },
+    [setReports]
+  );
+
+  const fetchReports = async (page = currentPage) => {
+    setIsLoading(true);
+    try {
+      const result = await requestReports(page);
+      applyReportsResult(result);
     } catch (err) {
       console.warn("Could not fetch live reports:", err);
     } finally {
       setIsLoading(false);
     }
-  }, [pageSize, setReports]);
+  };
 
-  // Initial fetch and fetch on page change
+  // Initial fetch and fetch on page / pageSize change
   useEffect(() => {
-    fetchReports(currentPage);
-  }, [currentPage, fetchReports]);
-
-  // Sync if prop updates from parent
-  useEffect(() => {
-    if (Array.isArray(initialReports) && initialReports.length > 0) {
-      setItems(initialReports);
-    }
-  }, [initialReports]);
+    let active = true;
+    requestReports(currentPage)
+      .then((result) => {
+        if (active) applyReportsResult(result);
+      })
+      .catch((err) => {
+        console.warn("Could not fetch live reports:", err);
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [currentPage, requestReports, applyReportsResult]);
 
   // Handle dismiss report
   const handleDismiss = async (id) => {
@@ -285,7 +306,14 @@ export default function ReportsAndFlags({
 
       {/* Reports Feed List */}
       <div className="space-y-4">
-        {filteredReports.length === 0 ? (
+        {isLoading ? (
+          <div className="bg-white rounded-2xl border border-gray-200/80 p-12 text-center flex flex-col items-center justify-center">
+            <div className="w-8 h-8 border-3 border-[#16654e]/30 border-t-[#16654e] rounded-full animate-spin mx-auto mb-3" />
+            <p className="text-xs font-semibold text-gray-500">
+              Loading reports from server...
+            </p>
+          </div>
+        ) : filteredReports.length === 0 ? (
           <div className="bg-white rounded-2xl border border-gray-200/80 p-12 text-center flex flex-col items-center justify-center">
             <div className="w-12 h-12 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mb-3">
               <CheckCircle className="w-6 h-6" />
@@ -430,50 +458,105 @@ export default function ReportsAndFlags({
       </div>
 
       {/* Pagination Footer */}
-      {filteredReports.length > 0 && (
-        <div className="bg-white rounded-2xl border border-gray-200/80 py-3.5 px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-gray-500 shadow-xs">
-          <div>
-            Showing {filteredReports.length} of {totalCount || filteredReports.length}{" "}
-            reports
-          </div>
-
-          <div className="flex items-center gap-1">
-            <button
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              disabled={currentPage <= 1 || isLoading}
-              className="p-1.5 rounded-md hover:bg-gray-100 text-gray-600 disabled:opacity-30 cursor-pointer"
+      <div className="bg-white rounded-2xl border border-gray-200/80 py-3.5 px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-gray-500 shadow-xs">
+        <div className="flex flex-wrap items-center gap-3">
+          <span>
+            Showing {filteredReports.length} of {totalCount} reports
+          </span>
+          <div className="flex items-center gap-1.5">
+            <label htmlFor="reports-page-size" className="text-gray-500">
+              Per page:
+            </label>
+            <select
+              id="reports-page-size"
+              value={pageSize}
+              disabled={isLoading}
+              onChange={(e) => {
+                const nextSize = Number(e.target.value);
+                setIsLoading(true);
+                setPageSize(nextSize);
+                setCurrentPage(1);
+              }}
+              className="px-2 py-1 rounded-lg border border-gray-200 bg-white text-gray-700 font-medium text-xs focus:outline-none focus:ring-2 focus:ring-[#16654e]/20 focus:border-[#16654e] cursor-pointer disabled:opacity-50"
             >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
+              {[10, 20, 50, 100].map((size) => (
+                <option key={size} value={size}>
+                  {size}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
 
-            {Array.from(
-              { length: Math.min(5, totalPages || 1) },
-              (_, i) => i + 1
-            ).map((pageNum) => (
+        <div className="flex items-center gap-1">
+          <button
+            onClick={() => {
+              setIsLoading(true);
+              setCurrentPage((p) => Math.max(1, p - 1));
+            }}
+            disabled={currentPage <= 1 || isLoading}
+            className="p-1.5 rounded-md hover:bg-gray-100 text-gray-600 disabled:opacity-30 cursor-pointer"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+
+          {Array.from(
+            { length: Math.min(5, totalPages || 1) },
+            (_, i) => i + 1
+          ).map((pageNum) => (
+            <button
+              key={pageNum}
+              onClick={() => {
+                if (pageNum !== currentPage) {
+                  setIsLoading(true);
+                  setCurrentPage(pageNum);
+                }
+              }}
+              disabled={isLoading}
+              className={`w-7 h-7 rounded-md font-semibold flex items-center justify-center cursor-pointer ${
+                currentPage === pageNum
+                  ? "bg-[#16654e] text-white"
+                  : "hover:bg-gray-100 text-gray-700"
+              }`}
+            >
+              {pageNum}
+            </button>
+          ))}
+
+          {totalPages > 5 && (
+            <>
+              <span className="px-1 text-gray-400">...</span>
               <button
-                key={pageNum}
-                onClick={() => setCurrentPage(pageNum)}
+                onClick={() => {
+                  if (totalPages !== currentPage) {
+                    setIsLoading(true);
+                    setCurrentPage(totalPages);
+                  }
+                }}
                 disabled={isLoading}
                 className={`w-7 h-7 rounded-md font-semibold flex items-center justify-center cursor-pointer ${
-                  currentPage === pageNum
+                  currentPage === totalPages
                     ? "bg-[#16654e] text-white"
                     : "hover:bg-gray-100 text-gray-700"
                 }`}
               >
-                {pageNum}
+                {totalPages}
               </button>
-            ))}
+            </>
+          )}
 
-            <button
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              disabled={currentPage >= totalPages || isLoading}
-              className="p-1.5 rounded-md hover:bg-gray-100 text-gray-600 disabled:opacity-30 cursor-pointer"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
+          <button
+            onClick={() => {
+              setIsLoading(true);
+              setCurrentPage((p) => Math.min(totalPages, p + 1));
+            }}
+            disabled={currentPage >= totalPages || isLoading}
+            className="p-1.5 rounded-md hover:bg-gray-100 text-gray-600 disabled:opacity-30 cursor-pointer"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
         </div>
-      )}
+      </div>
 
       {/* Report Detail Modal */}
       {activeModalData && (

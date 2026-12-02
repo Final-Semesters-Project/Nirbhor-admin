@@ -22,40 +22,63 @@ export default function VerificationRequests({
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [selectedProfile, setSelectedProfile] = useState(null);
 
-  const pageSize = 10;
+  const [pageSize, setPageSize] = useState(20);
 
   // Fetch pending verifications directly from API (no cache)
-  const fetchVerifications = useCallback(async (page = 1) => {
-    setIsLoading(true);
-    try {
+  const requestVerifications = useCallback(
+    async (page = 1) => {
       const data = await adminService.getPendingVerifications(page, pageSize);
       if (data && Array.isArray(data.items)) {
-        setItems(data.items);
         const total = data.total ?? data.items.length;
-        setTotalCount(total);
-        setTotalPages(data.total_pages ?? Math.max(1, Math.ceil(total / pageSize)));
+        const pages =
+          typeof data.total_pages === "number" && data.total_pages > 0
+            ? data.total_pages
+            : Math.max(1, Math.ceil(total / pageSize));
+        return { list: data.items, total, pages };
       }
+      return { list: [], total: 0, pages: 1 };
+    },
+    [pageSize]
+  );
+
+  const applyVerificationsResult = useCallback(({ list, total, pages }) => {
+    setItems(list);
+    setTotalCount(total);
+    setTotalPages(pages);
+  }, []);
+
+  const fetchVerifications = async (page = currentPage) => {
+    setIsLoading(true);
+    try {
+      const result = await requestVerifications(page);
+      applyVerificationsResult(result);
     } catch (err) {
       console.warn("Could not fetch live pending verifications:", err);
     } finally {
       setIsLoading(false);
     }
-  }, [pageSize]);
+  };
 
-  // Initial fetch and fetch on page change
+  // Initial fetch and fetch on page / pageSize change
   useEffect(() => {
-    fetchVerifications(currentPage);
-  }, [currentPage, fetchVerifications]);
-
-  // Sync if prop updates from parent
-  useEffect(() => {
-    if (Array.isArray(initialVerifications) && initialVerifications.length > 0) {
-      setItems(initialVerifications);
-    }
-  }, [initialVerifications]);
+    let active = true;
+    requestVerifications(currentPage)
+      .then((result) => {
+        if (active) applyVerificationsResult(result);
+      })
+      .catch((err) => {
+        console.warn("Could not fetch live pending verifications:", err);
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [currentPage, requestVerifications, applyVerificationsResult]);
 
   // Normalize items from API
   const normalizedList = (items || []).map((item) => {
@@ -175,7 +198,18 @@ export default function VerificationRequests({
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100 text-sm">
-              {filteredList.length === 0 ? (
+              {isLoading ? (
+                <tr>
+                  <td colSpan={7} className="py-12 text-center text-gray-500">
+                    <div className="flex flex-col items-center justify-center">
+                      <div className="w-8 h-8 border-3 border-[#16654e]/30 border-t-[#16654e] rounded-full animate-spin mx-auto mb-3" />
+                      <p className="text-xs font-semibold text-gray-500">
+                        Loading verification requests from server...
+                      </p>
+                    </div>
+                  </td>
+                </tr>
+              ) : filteredList.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-12 text-center text-gray-500">
                     <div className="flex flex-col items-center justify-center">
@@ -282,14 +316,42 @@ export default function VerificationRequests({
 
         {/* Table Footer & Pagination */}
         <div className="py-3.5 px-6 border-t border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-gray-500">
-          <div>
-            Showing {filteredList.length === 0 ? 0 : filteredList.length} of{" "}
-            {totalCount || filteredList.length} requests
+          <div className="flex flex-wrap items-center gap-3">
+            <span>
+              Showing {filteredList.length === 0 ? 0 : filteredList.length} of{" "}
+              {totalCount} requests
+            </span>
+            <div className="flex items-center gap-1.5">
+              <label htmlFor="verifications-page-size" className="text-gray-500">
+                Per page:
+              </label>
+              <select
+                id="verifications-page-size"
+                value={pageSize}
+                disabled={isLoading}
+                onChange={(e) => {
+                  const nextSize = Number(e.target.value);
+                  setIsLoading(true);
+                  setPageSize(nextSize);
+                  setCurrentPage(1);
+                }}
+                className="px-2 py-1 rounded-lg border border-gray-200 bg-white text-gray-700 font-medium text-xs focus:outline-none focus:ring-2 focus:ring-[#16654e]/20 focus:border-[#16654e] cursor-pointer disabled:opacity-50"
+              >
+                {[10, 20, 50, 100].map((size) => (
+                  <option key={size} value={size}>
+                    {size}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <div className="flex items-center gap-1">
             <button
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              onClick={() => {
+                setIsLoading(true);
+                setCurrentPage((p) => Math.max(1, p - 1));
+              }}
               disabled={currentPage <= 1 || isLoading}
               className="p-1.5 rounded-md hover:bg-gray-100 text-gray-600 disabled:opacity-30 cursor-pointer"
             >
@@ -300,7 +362,12 @@ export default function VerificationRequests({
               (pageNum) => (
                 <button
                   key={pageNum}
-                  onClick={() => setCurrentPage(pageNum)}
+                  onClick={() => {
+                    if (pageNum !== currentPage) {
+                      setIsLoading(true);
+                      setCurrentPage(pageNum);
+                    }
+                  }}
                   disabled={isLoading}
                   className={`w-7 h-7 rounded-md font-semibold flex items-center justify-center cursor-pointer ${
                     currentPage === pageNum
@@ -313,8 +380,33 @@ export default function VerificationRequests({
               )
             )}
 
+            {totalPages > 5 && (
+              <>
+                <span className="px-1 text-gray-400">...</span>
+                <button
+                  onClick={() => {
+                    if (totalPages !== currentPage) {
+                      setIsLoading(true);
+                      setCurrentPage(totalPages);
+                    }
+                  }}
+                  disabled={isLoading}
+                  className={`w-7 h-7 rounded-md font-semibold flex items-center justify-center cursor-pointer ${
+                    currentPage === totalPages
+                      ? "bg-[#16654e] text-white"
+                      : "hover:bg-gray-100 text-gray-700"
+                  }`}
+                >
+                  {totalPages}
+                </button>
+              </>
+            )}
+
             <button
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              onClick={() => {
+                setIsLoading(true);
+                setCurrentPage((p) => Math.min(totalPages, p + 1));
+              }}
               disabled={currentPage >= totalPages || isLoading}
               className="p-1.5 rounded-md hover:bg-gray-100 text-gray-600 disabled:opacity-30 cursor-pointer"
             >

@@ -55,21 +55,18 @@ export default function App() {
   const [selectedWorker, setSelectedWorker] = useState(null);
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState("all");
   const [toastNotification, setToastNotification] = useState(null);
-  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(true);
 
   const userRole = (currentUser?.role || "").toLowerCase().replace(/[\s_-]/g, "");
   const isSuperAdmin = userRole === "superadmin";
 
   // Protect Super Admin views from unauthorized regular admin access
-  useEffect(() => {
-    if (
-      isAuthenticated &&
-      !isSuperAdmin &&
-      (activeTab === "admin_management" || activeTab === "audit_logs")
-    ) {
-      setActiveTab("dashboard");
-    }
-  }, [isAuthenticated, isSuperAdmin, activeTab]);
+  const effectiveTab =
+    isAuthenticated &&
+    !isSuperAdmin &&
+    (activeTab === "admin_management" || activeTab === "audit_logs")
+      ? "dashboard"
+      : activeTab;
 
   const showToast = (message) => {
     setToastNotification(message);
@@ -80,43 +77,45 @@ export default function App() {
 
   // Restore authenticated session on initial mount
   useEffect(() => {
-    const token = getAccessToken();
-    if (token) {
-      const savedUser = getCurrentUserData();
-      if (savedUser) {
-        setCurrentUser({
-          name: savedUser.name || savedUser.name_en || "Administrator",
-          role: savedUser.role?.toUpperCase() || "ADMIN",
-          phone: savedUser.phone || "",
-          user_id: savedUser.user_id,
-        });
-        setIsAuthenticated(true);
+    let isMounted = true;
+
+    async function restoreSession() {
+      await Promise.resolve();
+      const token = getAccessToken();
+      if (!token) {
+        if (isMounted) setIsInitializing(false);
+        return;
       }
 
-      // Verify token freshness with /users/me
-      adminService
-        .getCurrentUser()
-        .then((profile) => {
-          setCurrentUser({
-            name: profile.name || profile.name_en || "Administrator",
-            role: profile.role?.toUpperCase() || "ADMIN",
-            phone: profile.phone || "",
-            user_id: profile.user_id,
-          });
-          setIsAuthenticated(true);
-        })
-        .catch(() => {
-          // Token expired or invalid
-          clearAuthSession();
-          setIsAuthenticated(false);
-          setCurrentUser(null);
-        })
-        .finally(() => {
-          setIsInitializing(false);
+      try {
+        // Verify token freshness and admin authorization with backend
+        const [profile] = await Promise.all([
+          adminService.getCurrentUser(),
+          adminService.getDashboard(),
+        ]);
+        if (!isMounted) return;
+        setCurrentUser({
+          name: profile.name || profile.name_en || "Administrator",
+          role: profile.role?.toUpperCase() || "ADMIN",
+          phone: profile.phone || "",
+          user_id: profile.user_id,
         });
-    } else {
-      setIsInitializing(false);
+        setIsAuthenticated(true);
+      } catch {
+        // Token expired, invalid, or lacks admin access
+        clearAuthSession();
+        if (!isMounted) return;
+        setIsAuthenticated(false);
+        setCurrentUser(null);
+      } finally {
+        if (isMounted) setIsInitializing(false);
+      }
     }
+
+    restoreSession();
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   // Centralized live data fetcher (always fresh, no cache, purely API)
@@ -164,13 +163,21 @@ export default function App() {
 
   // Fetch fresh data when authenticated or activeTab changes
   useEffect(() => {
-    if (isAuthenticated) {
-      fetchDashboardData();
-    }
-  }, [isAuthenticated, activeTab, fetchDashboardData]);
+    if (!isAuthenticated) return;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) {
+        fetchDashboardData();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, effectiveTab, fetchDashboardData]);
 
   // Login handler
   const handleLoginSuccess = (userData) => {
+    setIsRefreshing(true);
     setCurrentUser(userData);
     setIsAuthenticated(true);
     setActiveTab("dashboard");
@@ -271,7 +278,7 @@ export default function App() {
 
       {/* Sidebar (Desktop fixed left, Mobile drawer) */}
       <AdminSidebar
-        activeTab={activeTab === "review_document" ? "verifications" : activeTab}
+        activeTab={effectiveTab === "review_document" ? "verifications" : effectiveTab}
         setActiveTab={setActiveTab}
         stats={stats}
         currentUser={currentUser}
@@ -299,17 +306,17 @@ export default function App() {
               <span className="font-semibold text-gray-800">Nirbhor Admin</span>
               <ChevronRight className="w-3.5 h-3.5 text-gray-400" />
               <span className="capitalize text-[#16654e] font-semibold">
-                {activeTab === "review_document"
+                {effectiveTab === "review_document"
                   ? "Document Verification"
-                  : activeTab === "admin_management"
+                  : effectiveTab === "admin_management"
                     ? "Admin Management"
-                    : activeTab === "audit_logs"
+                    : effectiveTab === "audit_logs"
                       ? "Audit Logs"
-                      : activeTab === "categories"
+                      : effectiveTab === "categories"
                         ? "Category Management"
-                        : activeTab === "skills"
+                        : effectiveTab === "skills"
                           ? "Skill Management"
-                          : activeTab.replace("_", " ")}
+                          : effectiveTab.replace("_", " ")}
               </span>
               <span
                 className={`ml-2 px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${isSuperAdmin
@@ -328,7 +335,7 @@ export default function App() {
 
         {/* View Routing / Screen Rendering */}
         <main className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto">
-          {activeTab === "dashboard" && (
+          {effectiveTab === "dashboard" && (
             <DashboardOverview
               stats={stats}
               verifications={verifications}
@@ -348,7 +355,7 @@ export default function App() {
             />
           )}
 
-          {activeTab === "verifications" && (
+          {effectiveTab === "verifications" && (
             <VerificationRequests
               verifications={verifications}
               stats={stats}
@@ -359,7 +366,7 @@ export default function App() {
             />
           )}
 
-          {activeTab === "review_document" && (
+          {effectiveTab === "review_document" && (
             <DocumentVerificationDetail
               worker={selectedWorker}
               currentUser={currentUser}
@@ -370,7 +377,7 @@ export default function App() {
             />
           )}
 
-          {activeTab === "categories" && (
+          {effectiveTab === "categories" && (
             <CategoryManagement
               currentUser={currentUser}
               isSuperAdmin={isSuperAdmin}
@@ -381,7 +388,7 @@ export default function App() {
             />
           )}
 
-          {activeTab === "skills" && (
+          {effectiveTab === "skills" && (
             <SkillManagement
               currentUser={currentUser}
               isSuperAdmin={isSuperAdmin}
@@ -389,7 +396,7 @@ export default function App() {
             />
           )}
 
-          {activeTab === "reports" && (
+          {effectiveTab === "reports" && (
             <ReportsAndFlags
               reports={reports}
               setReports={setReports}
@@ -400,21 +407,21 @@ export default function App() {
             />
           )}
 
-          {activeTab === "users" && (
+          {effectiveTab === "users" && (
             <UserManagement
               currentUser={currentUser}
               isSuperAdmin={isSuperAdmin}
             />
           )}
 
-          {activeTab === "analytics" && (
+          {effectiveTab === "analytics" && (
             <AnalyticsScreen
               currentUser={currentUser}
               isSuperAdmin={isSuperAdmin}
             />
           )}
 
-          {isSuperAdmin && activeTab === "admin_management" && (
+          {isSuperAdmin && effectiveTab === "admin_management" && (
             <AdminManagement
               admins={admins}
               setAdmins={setAdmins}
@@ -423,7 +430,7 @@ export default function App() {
             />
           )}
 
-          {isSuperAdmin && activeTab === "audit_logs" && (
+          {isSuperAdmin && effectiveTab === "audit_logs" && (
             <AuditLogsScreen
               currentUser={currentUser}
               isSuperAdmin={isSuperAdmin}
