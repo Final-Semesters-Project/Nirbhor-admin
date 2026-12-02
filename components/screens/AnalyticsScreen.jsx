@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect } from "react";
 import {
-  Download,
   Users,
   Calendar,
   Star,
@@ -14,7 +13,6 @@ import {
 import { adminService } from "@/lib/adminService";
 
 export default function AnalyticsScreen() {
-  const [downloadToast, setDownloadToast] = useState(false);
   const [hoveredDay, setHoveredDay] = useState(null);
   const [analyticsData, setAnalyticsData] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -133,51 +131,8 @@ export default function AnalyticsScreen() {
     };
   });
 
-  // Export live analytics data as CSV
-  const handleDownloadCSV = () => {
-    const csvContent =
-      "data:text/csv;charset=utf-8," +
-      [
-        "Metric,Value",
-        `Total Users,${analyticsData?.total_users ?? 0}`,
-        `Total Bookings,${analyticsData?.total_bookings ?? 0}`,
-        `Average Provider Rating,${analyticsData?.average_provider_rating ?? 0}`,
-        `Active Providers,${analyticsData?.active_providers_count ?? 0}`,
-        `Seeker Count,${analyticsData?.seeker_count ?? 0}`,
-        `Provider Count,${analyticsData?.provider_count ?? 0}`,
-        `Seeker to Provider Ratio,${analyticsData?.seeker_to_provider_ratio ?? 0}:1`,
-        "",
-        "Week Start,Bookings Count",
-        ...(analyticsData?.bookings_per_week || []).map(
-          (b) => `"${b.week_start}",${b.count}`
-        ),
-      ].join("\n");
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute(
-      "download",
-      `nirbhor_analytics_${new Date().toISOString().split("T")[0]}.csv`
-    );
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-
-    setDownloadToast(true);
-    setTimeout(() => setDownloadToast(false), 3000);
-  };
-
   return (
     <div className="space-y-6">
-      {/* Toast Alert */}
-      {downloadToast && (
-        <div className="fixed bottom-6 right-6 z-50 bg-gray-900 text-white text-xs font-semibold px-4 py-3 rounded-xl shadow-xl border border-gray-700 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2">
-          <CheckCircle className="w-4 h-4 text-emerald-400" />
-          <span>Analytics CSV export downloaded successfully.</span>
-        </div>
-      )}
-
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -200,14 +155,6 @@ export default function AnalyticsScreen() {
               className={`w-3.5 h-3.5 ${isLoading ? "animate-spin text-[#16654e]" : ""}`}
             />
             <span>{isLoading ? "Refreshing..." : "Refresh"}</span>
-          </button>
-
-          <button
-            onClick={handleDownloadCSV}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-[#16654e] hover:bg-[#125340] text-white rounded-xl text-xs font-semibold shadow-2xs transition cursor-pointer self-start sm:self-auto"
-          >
-            <Download className="w-4 h-4 text-white" />
-            <span>Download CSV</span>
           </button>
         </div>
       </div>

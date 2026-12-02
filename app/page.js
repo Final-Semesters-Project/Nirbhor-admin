@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
+import { usePathname } from "next/navigation";
 import LoginScreen from "@/components/screens/LoginScreen";
 import AdminSidebar from "@/components/layout/AdminSidebar";
 import DashboardOverview from "@/components/screens/DashboardOverview";
@@ -27,14 +28,36 @@ import NirbhorLogo from "@/components/branding/NirbhorLogo";
 import { adminService } from "@/lib/adminService";
 import { getAccessToken, getCurrentUserData, clearAuthSession } from "@/lib/auth";
 
+const TAB_TO_PATH = {
+  dashboard: "/dashboard",
+  categories: "/categories",
+  skills: "/skills",
+  verifications: "/verifications",
+  review_document: "/verifications/review",
+  reports: "/reports",
+  users: "/users",
+  analytics: "/analytics",
+  admin_management: "/admin-management",
+  audit_logs: "/audit-logs",
+};
+
+const getTabFromPath = (pathname) => {
+  if (!pathname || pathname === "/") return "dashboard";
+  const normalized = pathname.replace(/\/+$/, "").toLowerCase();
+  const entry = Object.entries(TAB_TO_PATH).find(([, path]) => path === normalized);
+  return entry ? entry[0] : "dashboard";
+};
+
 export default function App() {
+  const pathname = usePathname();
+
   // Authentication state
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [currentUser, setCurrentUser] = useState(null);
   const [isInitializing, setIsInitializing] = useState(true);
 
-  // Active view tab state: "dashboard", "verifications", "review_document", "reports", "users", "analytics"
-  const [activeTab, setActiveTab] = useState("dashboard");
+  // Active view tab state synced with URL path
+  const [activeTab, setActiveTab] = useState(() => getTabFromPath(pathname));
 
   // Mobile sidebar drawer state
   const [isMobileOpen, setIsMobileOpen] = useState(false);
@@ -61,12 +84,47 @@ export default function App() {
   const isSuperAdmin = userRole === "superadmin";
 
   // Protect Super Admin views from unauthorized regular admin access
+  // and guard review_document if no worker is selected (e.g. after page reload)
   const effectiveTab =
     isAuthenticated &&
     !isSuperAdmin &&
     (activeTab === "admin_management" || activeTab === "audit_logs")
       ? "dashboard"
-      : activeTab;
+      : activeTab === "review_document" && !selectedWorker
+        ? "verifications"
+        : activeTab;
+
+  const navigateToTab = useCallback((nextTab, replace = false) => {
+    setActiveTab(nextTab);
+    if (typeof window !== "undefined") {
+      const targetPath = TAB_TO_PATH[nextTab] || "/dashboard";
+      if (window.location.pathname !== targetPath) {
+        if (replace) {
+          window.history.replaceState({ tab: nextTab }, "", targetPath);
+        } else {
+          window.history.pushState({ tab: nextTab }, "", targetPath);
+        }
+      }
+    }
+  }, []);
+
+  // Sync URL with active tab on browser back/forward or restricted fallback
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handlePopState = () => {
+      setActiveTab(getTabFromPath(window.location.pathname));
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated || typeof window === "undefined") return;
+    const expectedPath = TAB_TO_PATH[effectiveTab] || "/dashboard";
+    if (window.location.pathname !== expectedPath) {
+      window.history.replaceState({ tab: effectiveTab }, "", expectedPath);
+    }
+  }, [isAuthenticated, effectiveTab]);
 
   const showToast = (message) => {
     setToastNotification(message);
@@ -180,7 +238,9 @@ export default function App() {
     setIsRefreshing(true);
     setCurrentUser(userData);
     setIsAuthenticated(true);
-    setActiveTab("dashboard");
+    const targetTab =
+      typeof window !== "undefined" ? getTabFromPath(window.location.pathname) : "dashboard";
+    navigateToTab(targetTab === "review_document" ? "verifications" : targetTab, true);
     showToast(`Welcome back, ${userData.name}!`);
   };
 
@@ -189,13 +249,16 @@ export default function App() {
     await adminService.logout();
     setIsAuthenticated(false);
     setCurrentUser(null);
+    if (typeof window !== "undefined") {
+      window.history.replaceState(null, "", "/");
+    }
     showToast("Signed out successfully.");
   };
 
   // Review worker document handler (navigates to Document Verification screen)
   const handleReviewWorker = (worker) => {
     setSelectedWorker(worker);
-    setActiveTab("review_document");
+    navigateToTab("review_document");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -217,7 +280,7 @@ export default function App() {
       }));
       showToast("Provider credentials approved and verified successfully!");
       fetchDashboardData();
-      setActiveTab("verifications");
+      navigateToTab("verifications");
     } catch (e) {
       showToast(e.message || "Failed to approve provider verification.");
     }
@@ -242,7 +305,7 @@ export default function App() {
       }));
       showToast(`Application rejected. Reason recorded: "${reason}"`);
       fetchDashboardData();
-      setActiveTab("verifications");
+      navigateToTab("verifications");
     } catch (e) {
       showToast(e.message || "Failed to reject provider verification.");
     }
@@ -279,7 +342,7 @@ export default function App() {
       {/* Sidebar (Desktop fixed left, Mobile drawer) */}
       <AdminSidebar
         activeTab={effectiveTab === "review_document" ? "verifications" : effectiveTab}
-        setActiveTab={setActiveTab}
+        setActiveTab={navigateToTab}
         stats={stats}
         currentUser={currentUser}
         onLogout={handleLogout}
@@ -318,15 +381,6 @@ export default function App() {
                           ? "Skill Management"
                           : effectiveTab.replace("_", " ")}
               </span>
-              <span
-                className={`ml-2 px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${isSuperAdmin
-                    ? "bg-emerald-100 text-[#146356] border border-emerald-300"
-                    : "bg-emerald-50 text-[#16654e] border border-emerald-200"
-                  }`}
-                title={`Operating under ${isSuperAdmin ? "Super Admin" : "Admin"} role permissions`}
-              >
-                {isSuperAdmin ? "Super Admin" : "Admin"}
-              </span>
             </div>
           </div>
 
@@ -348,7 +402,7 @@ export default function App() {
                   showToast("Access Denied: Super Admin access required.");
                   return;
                 }
-                setActiveTab(tab);
+                navigateToTab(tab);
               }}
               onRefresh={fetchDashboardData}
               isLoading={isRefreshing}
@@ -371,7 +425,7 @@ export default function App() {
               worker={selectedWorker}
               currentUser={currentUser}
               isSuperAdmin={isSuperAdmin}
-              onBack={() => setActiveTab("verifications")}
+              onBack={() => navigateToTab("verifications")}
               onApprove={handleApproveWorker}
               onReject={handleRejectWorker}
             />
@@ -383,7 +437,7 @@ export default function App() {
               isSuperAdmin={isSuperAdmin}
               onNavigateToSkills={(catId) => {
                 setSelectedCategoryFilter(catId);
-                setActiveTab("skills");
+                navigateToTab("skills");
               }}
             />
           )}

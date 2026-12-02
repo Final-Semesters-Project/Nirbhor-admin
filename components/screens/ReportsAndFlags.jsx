@@ -51,6 +51,7 @@ export default function ReportsAndFlags({
   const [totalCount, setTotalCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [activeModalData, setActiveModalData] = useState(null);
+  const [suspendTarget, setSuspendTarget] = useState(null);
   const [toastMessage, setToastMessage] = useState(null);
   const [isProcessing, setIsProcessing] = useState(false);
 
@@ -125,12 +126,12 @@ export default function ReportsAndFlags({
     };
   }, [currentPage, requestReports, applyReportsResult]);
 
-  // Handle dismiss report
-  const handleDismiss = async (id) => {
+  // Handle review report
+  const handleReview = async (id) => {
     setIsProcessing(true);
     try {
       if (id && id.includes("-") && id.length > 20) {
-        await adminService.handleReport(id, "reviewed", "Dismissed by admin.");
+        await adminService.handleReport(id, "reviewed", "Reviewed by admin.");
       }
       setItems((prev) =>
         prev.map((r) =>
@@ -144,52 +145,95 @@ export default function ReportsAndFlags({
           )
         );
       }
-      showToast("Report marked as reviewed and dismissed.");
+      showToast("Report marked as reviewed.");
       if (onRefresh) onRefresh();
     } catch (e) {
-      showToast(e.message || "Failed to dismiss report.");
+      showToast(e.message || "Failed to review report.");
     } finally {
       setIsProcessing(false);
     }
   };
 
-  // Handle suspend account
-  const handleSuspend = async (report) => {
+  // Handle mark as under investigation (only allowed for pending reports)
+  const handleUnderInvestigation = async (id) => {
+    setIsProcessing(true);
+    try {
+      if (id && id.includes("-") && id.length > 20) {
+        await adminService.handleReport(
+          id,
+          "under_investigation",
+          "Marked as under investigation by admin."
+        );
+      }
+      setItems((prev) =>
+        prev.map((r) =>
+          (r.report_id || r.id) === id
+            ? { ...r, status: "under_investigation" }
+            : r
+        )
+      );
+      if (setReports) {
+        setReports((prev) =>
+          prev.map((r) =>
+            (r.report_id || r.id) === id
+              ? { ...r, status: "under_investigation" }
+              : r
+          )
+        );
+      }
+      showToast("Report marked as under investigation.");
+      if (onRefresh) onRefresh();
+    } catch (e) {
+      showToast(e.message || "Failed to mark report under investigation.");
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  // Open custom UI confirmation modal for suspending account
+  const handleSuspend = (report) => {
+    setSuspendTarget(report);
+  };
+
+  // Confirm suspend account
+  const handleConfirmSuspend = async () => {
+    if (!suspendTarget) return;
+    const report = suspendTarget;
     const userName = report.reported_user_name || report.reportedUser || "User";
     const reportId = report.report_id || report.id;
-    if (confirm(`Are you sure you want to suspend account for ${userName}?`)) {
-      setIsProcessing(true);
-      try {
-        if (reportId && reportId.includes("-") && reportId.length > 20) {
-          await adminService.handleReport(
-            reportId,
-            "action_taken",
-            "Suspended by admin."
-          );
-        }
-        setItems((prev) =>
+
+    setIsProcessing(true);
+    try {
+      if (reportId && reportId.includes("-") && reportId.length > 20) {
+        await adminService.handleReport(
+          reportId,
+          "action_taken",
+          "Suspended by admin."
+        );
+      }
+      setItems((prev) =>
+        prev.map((r) =>
+          (r.report_id || r.id) === reportId
+            ? { ...r, status: "action_taken", suspended: true }
+            : r
+        )
+      );
+      if (setReports) {
+        setReports((prev) =>
           prev.map((r) =>
             (r.report_id || r.id) === reportId
               ? { ...r, status: "action_taken", suspended: true }
               : r
           )
         );
-        if (setReports) {
-          setReports((prev) =>
-            prev.map((r) =>
-              (r.report_id || r.id) === reportId
-                ? { ...r, status: "action_taken", suspended: true }
-                : r
-            )
-          );
-        }
-        showToast(`Account for ${userName} has been suspended.`);
-        if (onRefresh) onRefresh();
-      } catch (e) {
-        showToast(e.message || "Failed to suspend user.");
-      } finally {
-        setIsProcessing(false);
       }
+      setSuspendTarget(null);
+      showToast(`Account for ${userName} has been suspended.`);
+      if (onRefresh) onRefresh();
+    } catch (e) {
+      showToast(e.message || "Failed to suspend user.");
+    } finally {
+      setIsProcessing(false);
     }
   };
 
@@ -340,6 +384,7 @@ export default function ReportsAndFlags({
               {/* Top row with user info and risk badge */}
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-3">
                 <div className="flex items-center gap-3">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={report.avatar}
                     alt={report.reportedUser}
@@ -371,14 +416,26 @@ export default function ReportsAndFlags({
                   </div>
                 </div>
 
-                {/* High Risk Badge */}
-                {report.riskType === "high" && !report.suspended && (
-                  <div className="self-start">
+                {/* Status & Risk Badges */}
+                <div className="flex items-center gap-2 self-start flex-wrap">
+                  {report.status === "pending" && (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded bg-amber-50 text-amber-700 border border-amber-200">
+                      <Clock className="w-3 h-3" />
+                      <span>Pending</span>
+                    </span>
+                  )}
+                  {report.status === "under_investigation" && (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded bg-blue-50 text-blue-700 border border-blue-200">
+                      <FileSearch className="w-3 h-3" />
+                      <span>Under Investigation</span>
+                    </span>
+                  )}
+                  {report.riskType === "high" && !report.suspended && (
                     <span className="inline-block text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded bg-[#b91c1c] text-white shadow-xs">
                       HIGH RISK
                     </span>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
 
               {/* Description Box */}
@@ -438,19 +495,43 @@ export default function ReportsAndFlags({
                   </button>
                 )}
 
-                {/* Dismiss Button */}
-                {report.status !== "reviewed" &&
-                  report.status !== "action_taken" && (
-                    <button
-                      onClick={() =>
-                        handleDismiss(report.id || report.report_id)
+                {/* Review Button / Already Reviewed Badge */}
+                {report.status === "reviewed" ? (
+                  <span className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl">
+                    <CheckCircle className="w-3.5 h-3.5" />
+                    <span>Already Reviewed</span>
+                  </span>
+                ) : report.status !== "action_taken" ? (
+                  <button
+                    onClick={() =>
+                      handleReview(report.id || report.report_id)
+                    }
+                    disabled={isProcessing}
+                    className="px-4 py-2 border border-[#16654e]/30 bg-emerald-50/70 hover:bg-[#16654e] text-[#16654e] hover:text-white text-xs font-semibold rounded-xl transition cursor-pointer disabled:opacity-50"
+                  >
+                    Review
+                  </button>
+                ) : null}
+
+                {/* Under Investigation Dropdown (only when Pending) */}
+                {report.status === "pending" && (
+                  <select
+                    aria-label="Update investigation status"
+                    value="pending"
+                    disabled={isProcessing}
+                    onChange={(e) => {
+                      if (e.target.value === "under_investigation") {
+                        handleUnderInvestigation(report.id || report.report_id);
                       }
-                      disabled={isProcessing}
-                      className="px-3.5 py-2 text-xs font-medium text-gray-500 hover:text-gray-800 hover:bg-gray-100 rounded-xl transition cursor-pointer disabled:opacity-50"
-                    >
-                      Dismiss
-                    </button>
-                  )}
+                    }}
+                    className="px-3 py-2 border border-amber-200 bg-amber-50/70 hover:border-amber-300 text-amber-800 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-amber-400/40 cursor-pointer disabled:opacity-50"
+                  >
+                    <option value="pending">Pending</option>
+                    <option value="under_investigation">
+                      Mark it as Under Investigation
+                    </option>
+                  </select>
+                )}
               </div>
             </div>
           ))
@@ -630,6 +711,83 @@ export default function ReportsAndFlags({
                 className="px-4 py-2 text-xs font-semibold bg-[#16654e] text-white rounded-xl cursor-pointer"
               >
                 Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Suspend Account Confirmation Modal */}
+      {suspendTarget && (
+        <div
+          onClick={() => !isProcessing && setSuspendTarget(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-gray-200 animate-in fade-in zoom-in-95 duration-150"
+          >
+            <div className="flex items-start justify-between gap-3 pb-3 border-b border-gray-100">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-red-50 text-[#b91c1c] flex items-center justify-center shrink-0">
+                  <ShieldAlert className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-base text-gray-900">
+                    Suspend Account
+                  </h3>
+                  <p className="text-[11px] text-gray-500">
+                    Confirm moderation action
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={isProcessing}
+                onClick={() => setSuspendTarget(null)}
+                className="text-gray-400 hover:text-gray-600 text-lg p-1 cursor-pointer disabled:opacity-40"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="py-4 space-y-3 text-xs text-gray-600">
+              <p className="leading-relaxed">
+                Are you sure you want to suspend account for{" "}
+                <strong className="text-gray-900">
+                  {suspendTarget.reported_user_name ||
+                    suspendTarget.reportedUser ||
+                    "this user"}
+                </strong>
+                ?
+              </p>
+              <div className="bg-red-50/70 border border-red-200/80 rounded-xl p-3 text-red-800 space-y-1">
+                <div className="font-semibold">
+                  Reason: {suspendTarget.reason}
+                </div>
+                <div className="text-[11px] text-red-700">
+                  This action will suspend the reported user and mark this report as action taken.
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-gray-100 flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                disabled={isProcessing}
+                onClick={() => setSuspendTarget(null)}
+                className="px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-xl transition cursor-pointer disabled:opacity-40"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isProcessing}
+                onClick={handleConfirmSuspend}
+                className="px-4 py-2 text-xs font-bold bg-[#b91c1c] hover:bg-[#991b1b] text-white rounded-xl transition flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-60"
+              >
+                <Slash className="w-3.5 h-3.5" />
+                <span>{isProcessing ? "Suspending..." : "Suspend Account"}</span>
               </button>
             </div>
           </div>

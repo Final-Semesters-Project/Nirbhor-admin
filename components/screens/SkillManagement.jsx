@@ -13,6 +13,9 @@ import {
   Hash,
   Globe,
   Layers,
+  Pencil,
+  X,
+  Check,
 } from "lucide-react";
 import CreateSkillModal from "./CreateSkillModal";
 import { adminService } from "@/lib/adminService";
@@ -24,11 +27,61 @@ export default function SkillManagement({ initialCategoryFilter = "all", current
   const [selectedCategory, setSelectedCategory] = useState(initialCategoryFilter || "all");
   const [searchQuery, setSearchQuery] = useState("");
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [editingSkill, setEditingSkill] = useState(null);
+  const [editForm, setEditForm] = useState({ name_en: "", name_bn: "", category_id: "" });
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [updateError, setUpdateError] = useState("");
   const [toastMessage, setToastMessage] = useState(null);
 
   const showToast = (msg) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3000);
+  };
+
+  const handleStartEdit = (skill) => {
+    setUpdateError("");
+    setEditingSkill(skill);
+    setEditForm({
+      name_en: skill.name_en || skill.name || "",
+      name_bn: skill.name_bn || "",
+      category_id: String(skill.category_id || ""),
+    });
+  };
+
+  const handleSaveEdit = async (e) => {
+    e.preventDefault();
+    setUpdateError("");
+
+    if (!editForm.name_en.trim()) {
+      setUpdateError("Skill name in English cannot be empty.");
+      return;
+    }
+    if (!editForm.name_bn.trim()) {
+      setUpdateError("Skill name in Bangla cannot be empty.");
+      return;
+    }
+    if (!editForm.category_id) {
+      setUpdateError("Please select an assigned category.");
+      return;
+    }
+
+    setIsUpdating(true);
+    try {
+      const response = await adminService.updateSkill(editingSkill.id, {
+        name_en: editForm.name_en.trim(),
+        name_bn: editForm.name_bn.trim(),
+        category_id: Number(editForm.category_id),
+      });
+      setEditingSkill(null);
+      showToast(response?.message || `Skill "${editForm.name_en.trim()}" updated successfully!`);
+      await fetchData();
+    } catch (err) {
+      const msg = err.message || "Failed to update skill.";
+      setUpdateError(msg);
+      showToast(msg);
+    } finally {
+      setIsUpdating(false);
+    }
   };
 
   // Fetch categories and all skills across categories
@@ -91,10 +144,18 @@ export default function SkillManagement({ initialCategoryFilter = "all", current
     if (!q) return true;
 
     const name = String(skill.name || "").toLowerCase();
+    const nameEn = String(skill.name_en || "").toLowerCase();
+    const nameBn = String(skill.name_bn || "").toLowerCase();
     const catName = String(skill.category_name || "").toLowerCase();
     const id = String(skill.id);
 
-    return name.includes(q) || catName.includes(q) || id.includes(q);
+    return (
+      name.includes(q) ||
+      nameEn.includes(q) ||
+      nameBn.includes(q) ||
+      catName.includes(q) ||
+      id.includes(q)
+    );
   });
 
   return (
@@ -211,6 +272,7 @@ export default function SkillManagement({ initialCategoryFilter = "all", current
                   <th className="py-3.5 px-4">Skill ID</th>
                   <th className="py-3.5 px-4">Skill Name</th>
                   <th className="py-3.5 px-4">Assigned Category</th>
+                  <th className="py-3.5 px-4 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 text-gray-700 font-medium">
@@ -235,6 +297,19 @@ export default function SkillManagement({ initialCategoryFilter = "all", current
                         <span>{skill.category_name || `Category #${skill.category_id}`}</span>
                       </span>
                     </td>
+                    <td className="py-3.5 px-4 text-right">
+                      <div className="flex items-center justify-end">
+                        <button
+                          type="button"
+                          onClick={() => handleStartEdit(skill)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-[#16654e] bg-emerald-50 hover:bg-[#16654e] hover:text-white border border-emerald-200/90 transition-all cursor-pointer shadow-2xs"
+                          title="Update Skill"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          <span>Update</span>
+                        </button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -255,6 +330,110 @@ export default function SkillManagement({ initialCategoryFilter = "all", current
           fetchData();
         }}
       />
+
+      {/* Update Skill Modal */}
+      {editingSkill && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-gray-200 animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between pb-3 border-b border-gray-100 mb-4">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-lg bg-emerald-100 text-[#16654e] flex items-center justify-center">
+                  <Pencil className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-base text-gray-900">
+                    Update Skill #{editingSkill.id}
+                  </h3>
+                  <p className="text-[11px] text-gray-500 font-medium">
+                    PATCH /api/v1/skill/{editingSkill.id}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingSkill(null)}
+                disabled={isUpdating}
+                className="text-gray-400 hover:text-gray-600 p-1 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEdit} className="space-y-4">
+              {updateError && (
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 flex items-start gap-2.5 text-xs text-red-700">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-red-600 mt-0.5" />
+                  <span>{updateError}</span>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
+                  Skill Name (English) <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editForm.name_en}
+                  onChange={(e) => setEditForm((prev) => ({ ...prev, name_en: e.target.value }))}
+                  placeholder="e.g. Electrician, Plumbing"
+                  className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-[#16654e]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
+                  Skill Name (Bangla) <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editForm.name_bn}
+                  onChange={(e) => setEditForm((prev) => ({ ...prev, name_bn: e.target.value }))}
+                  placeholder="যেমন: ইলেকট্রিশিয়ান, প্লাম্বিং"
+                  className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-[#16654e]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
+                  Assigned Category <span className="text-red-500">*</span>
+                </label>
+                <select
+                  value={editForm.category_id}
+                  onChange={(e) => setEditForm((prev) => ({ ...prev, category_id: e.target.value }))}
+                  className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-gray-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#16654e]"
+                >
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name_en || c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-gray-100">
+                <button
+                  type="button"
+                  onClick={() => setEditingSkill(null)}
+                  disabled={isUpdating}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-100 transition cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isUpdating}
+                  className="px-5 py-2 rounded-xl bg-[#16654e] text-white text-xs font-bold shadow-md shadow-[#16654e]/20 hover:bg-[#125743] transition cursor-pointer flex items-center gap-1.5 disabled:opacity-60"
+                >
+                  <Check className="w-4 h-4" />
+                  <span>{isUpdating ? "Saving..." : "Save Changes"}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

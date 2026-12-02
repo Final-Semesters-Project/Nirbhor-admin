@@ -159,8 +159,9 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
 
     const photoMap = {};
     results.forEach((res, idx) => {
-      if (res.status === "fulfilled" && res.value?.photo_url) {
-        photoMap[providersWithoutPhoto[idx].id] = res.value.photo_url;
+      const photoUrl = res.value?.user_profile?.photo_url || res.value?.photo_url;
+      if (res.status === "fulfilled" && photoUrl) {
+        photoMap[providersWithoutPhoto[idx].id] = photoUrl;
       }
     });
 
@@ -264,9 +265,21 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
     try {
       const detail = await adminService.getUserDetail(userId);
       if (detail && typeof detail === "object") {
+        const profile = detail.user_profile || {};
+        const verificationStatus =
+          profile.verification_status ?? detail.verification_status;
+        const verificationLevel =
+          profile.verification_level ?? detail.verification_level;
+        const address =
+          profile.base_address ||
+          profile.home_address ||
+          detail.base_location ||
+          "Not specified";
+
         setSelectedUserModal((prev) => ({
           ...prev,
           ...detail,
+          user_profile: profile,
           name: detail.name_en || detail.name_bn || prev.name || "User",
           name_en: detail.name_en,
           name_bn: detail.name_bn,
@@ -285,19 +298,31 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
           created_at: detail.created_at || prev.created_at,
           last_active_at: detail.last_active_at || prev.last_active_at,
           lastActive: formatTimeAgo(detail.last_active_at || prev.last_active_at),
-          total_bookings: detail.total_bookings ?? 0,
-          average_rating: detail.average_rating ?? 0,
-          verification_level: detail.verification_level || "Basic",
-          verification_status: (detail.verification_status || "Pending").toUpperCase(),
-          photo_url: detail.photo_url || prev.avatar,
-          nid_url_front: detail.nid_url_front,
-          nid_url_back: detail.nid_url_back,
-          base_location: detail.base_location || "Not specified",
-          working_radius_km: detail.working_radius_km,
-          has_smartphone: Boolean(detail.has_smartphone),
-          warning_status: Boolean(detail.warning_status),
-          ai_review_summary_en: detail.ai_review_summary_en,
-          ai_review_summary_bn: detail.ai_review_summary_bn,
+          total_bookings: profile.total_bookings ?? detail.total_bookings ?? 0,
+          average_rating: profile.average_rating ?? detail.average_rating ?? 0,
+          verification_level: verificationLevel || "Basic",
+          verification_status: verificationStatus
+            ? String(verificationStatus).toUpperCase()
+            : "PENDING",
+          photo_url: profile.photo_url || detail.photo_url || prev.avatar,
+          nid_url_front: profile.nid_url_front ?? detail.nid_url_front ?? null,
+          nid_url_back: profile.nid_url_back ?? detail.nid_url_back ?? null,
+          latitude: profile.latitude ?? detail.latitude ?? null,
+          longitude: profile.longitude ?? detail.longitude ?? null,
+          base_location: address,
+          working_radius_km: profile.working_radius_km ?? detail.working_radius_km ?? null,
+          has_smartphone:
+            profile.has_smartphone !== undefined
+              ? Boolean(profile.has_smartphone)
+              : Boolean(detail.has_smartphone),
+          warning_status:
+            profile.warning_status !== undefined
+              ? Boolean(profile.warning_status)
+              : Boolean(detail.warning_status),
+          ai_review_summary_en:
+            profile.ai_review_summary_en ?? detail.ai_review_summary_en ?? null,
+          ai_review_summary_bn:
+            profile.ai_review_summary_bn ?? detail.ai_review_summary_bn ?? null,
         }));
       }
     } catch (err) {
@@ -466,6 +491,7 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
                       {/* User Column */}
                       <td className="py-3.5 px-6">
                         <div className="flex items-center gap-3">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
                             src={user.avatar}
                             alt={user.name}
@@ -708,6 +734,7 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
               {/* Profile Card Header */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl bg-gray-50 border border-gray-100">
                 <div className="flex items-center gap-3.5">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={
                       selectedUserModal.photo_url ||
@@ -717,6 +744,16 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
                       )}&background=16654e&color=fff&size=128`
                     }
                     alt={selectedUserModal.name}
+                    onError={(e) => {
+                      const fallback =
+                        selectedUserModal.fallbackAvatar ||
+                        `https://ui-avatars.com/api/?name=${encodeURIComponent(
+                          selectedUserModal.name
+                        )}&background=16654e&color=fff&size=128`;
+                      if (e.currentTarget.src !== fallback) {
+                        e.currentTarget.src = fallback;
+                      }
+                    }}
                     className="w-14 h-14 rounded-2xl object-cover border-2 border-[#16654e] shadow-2xs"
                   />
                   <div>
@@ -759,7 +796,11 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
                   ) : (
                     <button
                       onClick={() => handleToggleStatus(selectedUserModal.id)}
-                      className="text-[11px] text-[#16654e] hover:underline font-semibold cursor-pointer"
+                      className={`text-[11px] hover:underline font-semibold cursor-pointer ${
+                        selectedUserModal.is_active
+                          ? "text-red-600"
+                          : "text-[#16654e]"
+                      }`}
                     >
                       {selectedUserModal.is_active ? "Suspend User" : "Activate User"}
                     </button>
@@ -767,52 +808,58 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
                 </div>
               </div>
 
-              {/* Key Metrics Statistics Grid */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="bg-white border border-gray-200 rounded-xl p-3 shadow-2xs text-center">
-                  <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">
-                    Total Bookings
-                  </p>
-                  <p className="text-lg font-extrabold text-gray-900 mt-1">
-                    {selectedUserModal.total_bookings ?? 0}
-                  </p>
-                </div>
+              {/* Key Metrics Statistics Grid (Provider profile only) */}
+              {selectedUserModal.roleRaw?.toLowerCase() !== "seeker" && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="bg-white border border-gray-200 rounded-xl p-3 shadow-2xs text-center">
+                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">
+                      Total Bookings
+                    </p>
+                    <p className="text-lg font-extrabold text-gray-900 mt-1">
+                      {selectedUserModal.total_bookings ?? 0}
+                    </p>
+                  </div>
 
-                <div className="bg-white border border-gray-200 rounded-xl p-3 shadow-2xs text-center">
-                  <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">
-                    Rating
-                  </p>
-                  <p className="text-lg font-extrabold text-amber-600 mt-1 flex items-center justify-center gap-1">
-                    <Star className="w-4 h-4 fill-amber-500 text-amber-500" />
-                    <span>{selectedUserModal.average_rating || 0}</span>
-                  </p>
-                </div>
+                  <div className="bg-white border border-gray-200 rounded-xl p-3 shadow-2xs text-center">
+                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">
+                      Rating
+                    </p>
+                    <p className="text-lg font-extrabold text-amber-600 mt-1 flex items-center justify-center gap-1">
+                      <Star className="w-4 h-4 fill-amber-500 text-amber-500" />
+                      <span>{selectedUserModal.average_rating || 0}</span>
+                    </p>
+                  </div>
 
-                <div className="bg-white border border-gray-200 rounded-xl p-3 shadow-2xs text-center">
-                  <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">
-                    Verification
-                  </p>
-                  <p className="text-xs font-bold text-emerald-800 mt-1.5 uppercase">
-                    {selectedUserModal.verification_status || "PENDING"}
-                  </p>
-                </div>
+                  <div className="bg-white border border-gray-200 rounded-xl p-3 shadow-2xs text-center">
+                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">
+                      Verification
+                    </p>
+                    <p className="text-xs font-bold text-emerald-800 mt-1.5 uppercase">
+                      {selectedUserModal.verification_status || "PENDING"}
+                    </p>
+                  </div>
 
-                <div className="bg-white border border-gray-200 rounded-xl p-3 shadow-2xs text-center">
-                  <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">
-                    Level
-                  </p>
-                  <p className="text-xs font-bold text-gray-800 mt-1.5">
-                    {selectedUserModal.verification_level || "Basic"}
-                  </p>
+                  <div className="bg-white border border-gray-200 rounded-xl p-3 shadow-2xs text-center">
+                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">
+                      Level
+                    </p>
+                    <p className="text-xs font-bold text-gray-800 mt-1.5">
+                      {selectedUserModal.verification_level || "Basic"}
+                    </p>
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Detailed Specs Grid */}
               <div className="bg-gray-50 rounded-xl p-4 space-y-2.5 border border-gray-100">
                 <div className="flex justify-between">
                   <span className="text-gray-500 flex items-center gap-1.5">
                     <MapPin className="w-3.5 h-3.5 text-gray-400" />
-                    <span>Base Location:</span>
+                    <span>
+                      {selectedUserModal.roleRaw?.toLowerCase() === "seeker"
+                        ? "Home Address:"
+                        : "Base Location:"}
+                    </span>
                   </span>
                   <span className="font-semibold text-gray-900">
                     {selectedUserModal.base_location || "Not specified"}
@@ -822,15 +869,30 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
                   </span>
                 </div>
 
-                <div className="flex justify-between">
-                  <span className="text-gray-500 flex items-center gap-1.5">
-                    <Smartphone className="w-3.5 h-3.5 text-gray-400" />
-                    <span>Smartphone Access:</span>
-                  </span>
-                  <span className="font-semibold text-gray-900">
-                    {selectedUserModal.has_smartphone ? "Yes" : "No"}
-                  </span>
-                </div>
+                {selectedUserModal.latitude != null &&
+                  selectedUserModal.longitude != null && (
+                    <div className="flex justify-between">
+                      <span className="text-gray-500 flex items-center gap-1.5">
+                        <MapPin className="w-3.5 h-3.5 text-gray-400" />
+                        <span>Coordinates:</span>
+                      </span>
+                      <span className="font-mono font-semibold text-gray-900">
+                        {selectedUserModal.latitude}, {selectedUserModal.longitude}
+                      </span>
+                    </div>
+                  )}
+
+                {selectedUserModal.roleRaw?.toLowerCase() !== "seeker" && (
+                  <div className="flex justify-between">
+                    <span className="text-gray-500 flex items-center gap-1.5">
+                      <Smartphone className="w-3.5 h-3.5 text-gray-400" />
+                      <span>Smartphone Access:</span>
+                    </span>
+                    <span className="font-semibold text-gray-900">
+                      {selectedUserModal.has_smartphone ? "Yes" : "No"}
+                    </span>
+                  </div>
+                )}
 
                 <div className="flex justify-between">
                   <span className="text-gray-500 flex items-center gap-1.5">
@@ -861,14 +923,16 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
               </div>
 
               {/* AI Review Summary (if provided by API) */}
-              {selectedUserModal.ai_review_summary_en && (
+              {(selectedUserModal.ai_review_summary_en ||
+                selectedUserModal.ai_review_summary_bn) && (
                 <div className="p-3.5 rounded-xl bg-emerald-50/60 border border-emerald-200">
                   <div className="flex items-center gap-1.5 font-bold text-emerald-900 text-xs mb-1">
                     <Sparkles className="w-3.5 h-3.5 text-emerald-700" />
                     <span>AI Profile Assessment</span>
                   </div>
                   <p className="text-xs text-emerald-800 leading-relaxed">
-                    {selectedUserModal.ai_review_summary_en}
+                    {selectedUserModal.ai_review_summary_en ||
+                      selectedUserModal.ai_review_summary_bn}
                   </p>
                 </div>
               )}
@@ -890,6 +954,7 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
                           onClick={() => setPreviewImage(selectedUserModal.nid_url_front)}
                           className="relative h-28 rounded-lg overflow-hidden border border-gray-200 cursor-pointer group bg-white"
                         >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
                             src={selectedUserModal.nid_url_front}
                             alt="NID Front"
@@ -911,6 +976,7 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
                           onClick={() => setPreviewImage(selectedUserModal.nid_url_back)}
                           className="relative h-28 rounded-lg overflow-hidden border border-gray-200 cursor-pointer group bg-white"
                         >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
                             src={selectedUserModal.nid_url_back}
                             alt="NID Back"
@@ -953,6 +1019,7 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
             >
               ✕
             </button>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={previewImage}
               alt="Document Preview"

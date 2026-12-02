@@ -32,12 +32,25 @@ export default function VerificationRequests({
     async (page = 1) => {
       const data = await adminService.getPendingVerifications(page, pageSize);
       if (data && Array.isArray(data.items)) {
-        const total = data.total ?? data.items.length;
+        const rawItems = data.items;
+        const detailResults = await Promise.allSettled(
+          rawItems.map((it) => adminService.getUserDetail(it.user_id || it.id))
+        );
+        const enrichedItems = rawItems.map((it, idx) => {
+          const res = detailResults[idx];
+          const createdAt =
+            res?.status === "fulfilled" ? res.value?.created_at : null;
+          return {
+            ...it,
+            created_at: createdAt || it.created_at || null,
+          };
+        });
+        const total = data.total ?? rawItems.length;
         const pages =
           typeof data.total_pages === "number" && data.total_pages > 0
             ? data.total_pages
             : Math.max(1, Math.ceil(total / pageSize));
-        return { list: data.items, total, pages };
+        return { list: enrichedItems, total, pages };
       }
       return { list: [], total: 0, pages: 1 };
     },
@@ -90,8 +103,9 @@ export default function VerificationRequests({
       item.avatar ||
       "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80";
     const category = item.category || "Professional Service";
-    const regDate = item.submitted_at
-      ? new Date(item.submitted_at).toLocaleDateString("en-US", {
+    const regDateSource = item.created_at || item.submitted_at;
+    const regDate = regDateSource
+      ? new Date(regDateSource).toLocaleDateString("en-US", {
           month: "short",
           day: "numeric",
           year: "numeric",
@@ -192,7 +206,6 @@ export default function VerificationRequests({
                 <th className="py-3.5 px-4">NAME</th>
                 <th className="py-3.5 px-4">PHONE</th>
                 <th className="py-3.5 px-4">REG. DATE</th>
-                <th className="py-3.5 px-4">LEVEL</th>
                 <th className="py-3.5 px-4">STATUS</th>
                 <th className="py-3.5 px-4 sm:px-6 text-center">ACTION</th>
               </tr>
@@ -200,7 +213,7 @@ export default function VerificationRequests({
             <tbody className="divide-y divide-gray-100 text-sm">
               {isLoading ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-gray-500">
+                  <td colSpan={6} className="py-12 text-center text-gray-500">
                     <div className="flex flex-col items-center justify-center">
                       <div className="w-8 h-8 border-3 border-[#16654e]/30 border-t-[#16654e] rounded-full animate-spin mx-auto mb-3" />
                       <p className="text-xs font-semibold text-gray-500">
@@ -211,7 +224,7 @@ export default function VerificationRequests({
                 </tr>
               ) : filteredList.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-gray-500">
+                  <td colSpan={6} className="py-12 text-center text-gray-500">
                     <div className="flex flex-col items-center justify-center">
                       <div className="w-10 h-10 rounded-full bg-emerald-50 text-[#16654e] flex items-center justify-center mb-2">
                         <CheckCircle className="w-5 h-5" />
@@ -233,6 +246,7 @@ export default function VerificationRequests({
                   >
                     {/* Photo */}
                     <td className="py-3.5 px-4 sm:px-6">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={item.avatar}
                         alt={item.name}
@@ -243,9 +257,6 @@ export default function VerificationRequests({
                     {/* Name */}
                     <td className="py-3.5 px-4 font-semibold text-gray-900">
                       <div>{item.name}</div>
-                      <div className="text-[11px] text-gray-400 font-normal">
-                        {item.category}
-                      </div>
                     </td>
 
                     {/* Phone */}
@@ -256,19 +267,6 @@ export default function VerificationRequests({
                     {/* Reg Date */}
                     <td className="py-3.5 px-4 text-gray-600 text-xs">
                       {item.regDate}
-                    </td>
-
-                    {/* Level Badge */}
-                    <td className="py-3.5 px-4">
-                      <span
-                        className={`inline-block text-xs font-medium px-2.5 py-1 rounded-md ${
-                          item.levelType === "level1"
-                            ? "bg-teal-50 text-teal-700 border border-teal-200/60"
-                            : "bg-gray-100 text-gray-700 border border-gray-200"
-                        }`}
-                      >
-                        {item.level}
-                      </span>
                     </td>
 
                     {/* Status Badge */}
@@ -436,6 +434,7 @@ export default function VerificationRequests({
 
             <div className="py-4 space-y-4 text-sm">
               <div className="flex items-center gap-4">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={selectedProfile.avatar}
                   alt={selectedProfile.name}
