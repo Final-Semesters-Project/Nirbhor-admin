@@ -93,7 +93,15 @@ export default function AdminManagement({
   }, [setAdmins]);
 
   useEffect(() => {
-    fetchAdmins();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) {
+        fetchAdmins();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [fetchAdmins]);
 
   // Toggle Suspend / Activate
@@ -413,10 +421,6 @@ export default function AdminManagement({
                 <div className="flex justify-between">
                   <span className="text-gray-500">Last Activity:</span>
                   <span className="font-semibold text-gray-900">{selectedAdminModal.lastActive}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-500">Security Clearance:</span>
-                  <span className="font-semibold text-purple-700">Governance Tier 1</span>
                 </div>
               </div>
             </div>

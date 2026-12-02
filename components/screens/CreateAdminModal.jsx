@@ -14,7 +14,6 @@ import { adminService } from "@/lib/adminService";
 
 export default function CreateAdminModal({ isOpen, onClose, onAdminCreated }) {
   const [fullName, setFullName] = useState("");
-  const [role, setRole] = useState("Verification Admin");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -107,7 +106,7 @@ export default function CreateAdminModal({ isOpen, onClose, onAdminCreated }) {
             })
           : "Just now",
         lastActive: "Never",
-        role: created?.role || role,
+        role: created?.role || "Admin",
         email: `${fullName.trim().toLowerCase().replace(/\s+/g, ".")}@nirbhor.com`
       };
 
@@ -171,24 +170,6 @@ export default function CreateAdminModal({ isOpen, onClose, onAdminCreated }) {
               onChange={(e) => setFullName(e.target.value)}
               className="w-full px-3.5 py-2.5 bg-white border border-gray-200 rounded-xl text-xs text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#16654e]"
             />
-          </div>
-
-          {/* Department / Role */}
-          <div>
-            <label className="block text-xs font-bold text-gray-700 mb-1.5">
-              Governance Role / Department *
-            </label>
-            <select
-              value={role}
-              onChange={(e) => setRole(e.target.value)}
-              className="w-full px-3.5 py-2.5 bg-white border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#16654e] cursor-pointer"
-            >
-              <option value="Verification Admin">Verification Admin</option>
-              <option value="Safety & Moderation Admin">Safety & Moderation Admin</option>
-              <option value="Operations Admin">Operations Admin</option>
-              <option value="Support Admin">Support Admin</option>
-              <option value="Auditing Officer">Auditing Officer</option>
-            </select>
           </div>
 
           {/* Phone Number with BD 11-digit hint */}
