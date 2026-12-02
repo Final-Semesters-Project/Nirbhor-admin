@@ -2,10 +2,8 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import {
-  Search,
   RotateCcw,
   Download,
-  Calendar,
   Filter,
   CheckCircle2,
   Ban,
@@ -25,8 +23,6 @@ import { adminService } from "@/lib/adminService";
 export default function AuditLogsScreen() {
   const [logs, setLogs] = useState([]);
   const [selectedAdmin, setSelectedAdmin] = useState("All Admins");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [dateRange, setDateRange] = useState("Last 30 Days");
   const [selectedLogModal, setSelectedLogModal] = useState(null);
   const [toastMessage, setToastMessage] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -64,9 +60,6 @@ export default function AuditLogsScreen() {
           actionType: log.action || "Updated",
           actionColor: isNegative ? "rose" : isPositive ? "emerald" : "blue",
           iconType: isPositive ? "check" : isNegative ? "slash" : "user_plus",
-          description: `${log.action || "Audit record"} ${
-            log.target_user_name ? "for " + log.target_user_name : ""
-          }`,
           target: log.target_user_name || log.target || "System Record",
           target_user_id: log.target_user_id,
           timestamp: log.performed_at || log.created_at
@@ -79,9 +72,7 @@ export default function AuditLogsScreen() {
               })
             : "Recently",
           ip: log.ip_address || "Secure Session",
-          details:
-            log.details ||
-            "Administrative event audited and committed to immutable storage.",
+          details: log.details ?? "",
         };
       });
       setLogs(mapped);
@@ -93,13 +84,19 @@ export default function AuditLogsScreen() {
   }, []);
 
   useEffect(() => {
-    fetchLogs();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) {
+        fetchLogs();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [fetchLogs]);
 
   const handleResetFilters = () => {
     setSelectedAdmin("All Admins");
-    setSearchQuery("");
-    setDateRange("Last 30 Days");
     showToast("Audit filters reset.");
   };
 
@@ -138,15 +135,6 @@ export default function AuditLogsScreen() {
     if (selectedAdmin !== "All Admins" && item.admin !== selectedAdmin) {
       return false;
     }
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      return (
-        item.description.toLowerCase().includes(q) ||
-        item.admin.toLowerCase().includes(q) ||
-        item.ip.includes(q) ||
-        item.actionType.toLowerCase().includes(q)
-      );
-    }
     return true;
   });
 
@@ -184,26 +172,14 @@ export default function AuditLogsScreen() {
             <RotateCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`} />
             <span>{isLoading ? "Refreshing..." : "Refresh"}</span>
           </button>
-
-          {/* Live Stream Indicator */}
-          <div className="flex items-center gap-2 self-start sm:self-auto bg-white px-3.5 py-1.5 rounded-full border border-gray-200/90 shadow-2xs">
-            <span className="relative flex h-2.5 w-2.5">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
-            </span>
-            <span className="text-xs font-bold text-gray-700">Live Audit Stream</span>
-            <span className="text-[10px] uppercase font-bold px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
-              Real-time
-            </span>
-          </div>
         </div>
       </div>
 
       {/* Filters Bar matching Screenshot 3 */}
       <div className="bg-white rounded-2xl border border-gray-200/90 p-4 shadow-2xs">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           {/* Admin Filter Dropdown */}
-          <div className="lg:col-span-3">
+          <div className="w-full sm:w-72">
             <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">
               Filter by Admin
             </label>
@@ -221,44 +197,11 @@ export default function AuditLogsScreen() {
             </select>
           </div>
 
-          {/* Date Range */}
-          <div className="lg:col-span-3">
-            <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">
-              Date Range
-            </label>
-            <div className="relative">
-              <Calendar className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-              <input
-                type="text"
-                value={dateRange}
-                onChange={(e) => setDateRange(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 bg-white border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#16654e]"
-              />
-            </div>
-          </div>
-
-          {/* Search Action Details */}
-          <div className="lg:col-span-4">
-            <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">
-              Search Action Details
-            </label>
-            <div className="relative">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-              <input
-                type="text"
-                placeholder="Search keywords, IDs..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 bg-white border border-gray-200 rounded-xl text-xs text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#16654e]"
-              />
-            </div>
-          </div>
-
           {/* Reset & Export Buttons */}
-          <div className="lg:col-span-2 flex items-center gap-2">
+          <div className="flex items-center gap-2">
             <button
               onClick={handleResetFilters}
-              className="flex-1 py-2 px-2.5 border border-gray-200 hover:border-gray-300 bg-white hover:bg-gray-50 text-gray-700 text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 shadow-2xs transition cursor-pointer"
+              className="py-2 px-3.5 border border-gray-200 hover:border-gray-300 bg-white hover:bg-gray-50 text-gray-700 text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 shadow-2xs transition cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Reset</span>
@@ -266,7 +209,7 @@ export default function AuditLogsScreen() {
 
             <button
               onClick={handleExport}
-              className="flex-1 py-2 px-2.5 bg-[#16654e] hover:bg-[#125340] text-white text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 shadow-2xs transition cursor-pointer"
+              className="py-2 px-3.5 bg-[#16654e] hover:bg-[#125340] text-white text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 shadow-2xs transition cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Export</span>
@@ -350,23 +293,19 @@ export default function AuditLogsScreen() {
                           </span>
                         </div>
 
-                        {/* Timestamp & IP on the right */}
+                        {/* Timestamp on the right */}
                         <div className="flex items-center gap-3 text-xs text-gray-400">
                           <span className="flex items-center gap-1">
                             <Clock className="w-3 h-3" />
                             <span>{log.timestamp}</span>
                           </span>
-                          <span>•</span>
-                          <span className="font-mono text-gray-500">
-                            IP: {log.ip}
-                          </span>
                         </div>
                       </div>
 
-                      {/* Description line & Details Trigger */}
+                      {/* Details line from backend API & Details Trigger */}
                       <div className="mt-2.5 flex items-center justify-between gap-4">
                         <p className="text-xs text-gray-700 font-medium">
-                          {log.description}
+                          {log.details}
                         </p>
 
                         <button
@@ -433,24 +372,16 @@ export default function AuditLogsScreen() {
                   <span className="font-mono text-gray-800">{selectedLogModal.timestamp}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-gray-500">Origin IP Address:</span>
-                  <span className="font-mono text-gray-800">{selectedLogModal.ip}</span>
-                </div>
-                <div className="flex justify-between">
                   <span className="text-gray-500">Target Entity:</span>
                   <span className="font-semibold text-gray-900">{selectedLogModal.target}</span>
                 </div>
               </div>
 
               <div>
-                <span className="text-gray-500 font-bold block mb-1">Action Summary:</span>
+                <span className="text-gray-500 font-bold block mb-1">Details:</span>
                 <p className="bg-gray-50 p-3 rounded-xl border border-gray-200 text-gray-700 leading-relaxed">
                   {selectedLogModal.details}
                 </p>
-              </div>
-
-              <div className="pt-2 text-[10px] text-gray-400 font-mono">
-                Cryptographic Signature: SHA256:{selectedLogModal.id}a87f9b0c2e3d4f128790
               </div>
             </div>
 
