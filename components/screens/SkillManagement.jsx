@@ -229,7 +229,9 @@ export default function SkillManagement({ initialCategoryFilter = "all", current
               onChange={(e) => setSelectedCategory(e.target.value)}
               className="w-full px-3 py-2 text-xs rounded-lg border border-gray-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#16654e] focus:border-transparent font-medium cursor-pointer"
             >
-              <option value="all">All Categories ({skills.length})</option>
+              <option value="all">
+                All Categories{!isLoading ? ` (${skills.length})` : ""}
+              </option>
               {categories.map((cat) => (
                 <option key={cat.id} value={cat.id}>
                   {cat.name}
@@ -241,9 +243,11 @@ export default function SkillManagement({ initialCategoryFilter = "all", current
 
         <div className="text-xs font-semibold text-gray-500 flex items-center gap-2">
           <span>Total Skills:</span>
-          <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-[#16654e] font-bold">
-            {filteredSkills.length}
-          </span>
+          {!isLoading && (
+            <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-[#16654e] font-bold">
+              {filteredSkills.length}
+            </span>
+          )}
         </div>
       </div>
 

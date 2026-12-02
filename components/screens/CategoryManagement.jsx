@@ -173,9 +173,11 @@ export default function CategoryManagement({ onNavigateToSkills, currentUser, is
 
         <div className="text-xs font-semibold text-gray-500 flex items-center gap-2">
           <span>Total Categories:</span>
-          <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-[#16654e] font-bold">
-            {categories.length}
-          </span>
+          {!isLoading && (
+            <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-[#16654e] font-bold">
+              {categories.length}
+            </span>
+          )}
         </div>
       </div>
 
