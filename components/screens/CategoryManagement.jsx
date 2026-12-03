@@ -99,6 +99,15 @@ export default function CategoryManagement({ onNavigateToSkills, currentUser, is
     }
   };
 
+  const formatBilingual = (bn, en, fallback = "") => {
+    const cleanBn = typeof bn === "string" ? bn.trim() : "";
+    const cleanEn = typeof en === "string" ? en.trim() : "";
+    if (cleanBn && cleanEn) {
+      return cleanBn === cleanEn ? cleanBn : `${cleanBn} (${cleanEn})`;
+    }
+    return cleanBn || cleanEn || fallback;
+  };
+
   const filteredCategories = categories.filter((cat) => {
     const q = searchQuery.toLowerCase().trim();
     if (!q) return true;
@@ -161,13 +170,13 @@ export default function CategoryManagement({ onNavigateToSkills, currentUser, is
       {/* Filter and Stats Bar */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-4 rounded-xl border border-gray-100">
         <div className="relative w-full sm:w-80">
-          <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-black absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search categories by name or ID..."
-            className="w-full pl-9 pr-3 py-2 text-xs rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-[#16654e] focus:border-transparent"
+            className="w-full pl-9 pr-3 py-2 text-xs rounded-lg border border-gray-200 text-black placeholder:text-black focus:outline-none focus:ring-2 focus:ring-[#16654e] focus:border-transparent"
           />
         </div>
 
@@ -213,7 +222,7 @@ export default function CategoryManagement({ onNavigateToSkills, currentUser, is
                 </div>
 
                 <h3 className="text-base font-bold text-gray-900 group-hover:text-[#16654e] transition-colors leading-snug text-center">
-                  {cat.name_en || cat.name}
+                  {formatBilingual(cat.name_bn, cat.name_en, cat.name)}
                 </h3>
               </div>
 

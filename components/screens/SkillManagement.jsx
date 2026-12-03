@@ -103,6 +103,8 @@ export default function SkillManagement({ initialCategoryFilter = "all", current
               allSkills.push({
                 ...s,
                 category_name: cat.name,
+                category_name_en: cat.name_en,
+                category_name_bn: cat.name_bn,
               });
             });
           }
@@ -132,6 +134,15 @@ export default function SkillManagement({ initialCategoryFilter = "all", current
     };
   }, [fetchData]);
 
+  const formatBilingual = (bn, en, fallback = "") => {
+    const cleanBn = typeof bn === "string" ? bn.trim() : "";
+    const cleanEn = typeof en === "string" ? en.trim() : "";
+    if (cleanBn && cleanEn) {
+      return cleanBn === cleanEn ? cleanBn : `${cleanBn} (${cleanEn})`;
+    }
+    return cleanBn || cleanEn || fallback;
+  };
+
   // Filter skills by selected category and search query
   const filteredSkills = skills.filter((skill) => {
     // Category match
@@ -147,6 +158,8 @@ export default function SkillManagement({ initialCategoryFilter = "all", current
     const nameEn = String(skill.name_en || "").toLowerCase();
     const nameBn = String(skill.name_bn || "").toLowerCase();
     const catName = String(skill.category_name || "").toLowerCase();
+    const catNameEn = String(skill.category_name_en || "").toLowerCase();
+    const catNameBn = String(skill.category_name_bn || "").toLowerCase();
     const id = String(skill.id);
 
     return (
@@ -154,6 +167,8 @@ export default function SkillManagement({ initialCategoryFilter = "all", current
       nameEn.includes(q) ||
       nameBn.includes(q) ||
       catName.includes(q) ||
+      catNameEn.includes(q) ||
+      catNameBn.includes(q) ||
       id.includes(q)
     );
   });
@@ -212,13 +227,13 @@ export default function SkillManagement({ initialCategoryFilter = "all", current
         <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
           {/* Search Input */}
           <div className="relative w-full sm:w-72">
-            <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-black absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search skill name or ID..."
-              className="w-full pl-9 pr-3 py-2 text-xs rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-[#16654e] focus:border-transparent"
+              className="w-full pl-9 pr-3 py-2 text-xs rounded-lg border border-gray-200 text-black placeholder:text-black focus:outline-none focus:ring-2 focus:ring-[#16654e] focus:border-transparent"
             />
           </div>
 
@@ -227,14 +242,14 @@ export default function SkillManagement({ initialCategoryFilter = "all", current
             <select
               value={selectedCategory}
               onChange={(e) => setSelectedCategory(e.target.value)}
-              className="w-full px-3 py-2 text-xs rounded-lg border border-gray-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#16654e] focus:border-transparent font-medium cursor-pointer"
+              className="w-full px-3 py-2 text-xs rounded-lg border border-gray-200 bg-white text-black focus:outline-none focus:ring-2 focus:ring-[#16654e] focus:border-transparent font-medium cursor-pointer"
             >
-              <option value="all">
+              <option value="all" className="text-black">
                 All Categories
               </option>
               {categories.map((cat) => (
-                <option key={cat.id} value={cat.id}>
-                  {cat.name}
+                <option key={cat.id} value={cat.id} className="text-black">
+                  {formatBilingual(cat.name_bn, cat.name_en, cat.name)}
                 </option>
               ))}
             </select>
@@ -291,14 +306,20 @@ export default function SkillManagement({ initialCategoryFilter = "all", current
                           <Wrench className="w-3 h-3" />
                         </div>
                         <span className="font-bold text-gray-900 text-xs sm:text-sm">
-                          {skill.name}
+                          {formatBilingual(skill.name_bn, skill.name_en, skill.name)}
                         </span>
                       </div>
                     </td>
                     <td className="py-3.5 px-4">
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 text-[#16654e] border border-emerald-200 font-bold text-[11px]">
                         <FolderTree className="w-3 h-3" />
-                        <span>{skill.category_name || `Category #${skill.category_id}`}</span>
+                        <span>
+                          {formatBilingual(
+                            skill.category_name_bn,
+                            skill.category_name_en,
+                            skill.category_name || `Category #${skill.category_id}`
+                          )}
+                        </span>
                       </span>
                     </td>
                     <td className="py-3.5 px-4 text-right">
@@ -410,7 +431,7 @@ export default function SkillManagement({ initialCategoryFilter = "all", current
                 >
                   {categories.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.name_en || c.name}
+                      {formatBilingual(c.name_bn, c.name_en, c.name)}
                     </option>
                   ))}
                 </select>

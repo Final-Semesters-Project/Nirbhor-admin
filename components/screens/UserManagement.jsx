@@ -503,7 +503,9 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
                             className="w-10 h-10 rounded-xl object-cover border border-gray-200 shrink-0"
                           />
                           <div className="font-semibold text-gray-900 leading-tight">
-                            {user.name}
+                            {user.name_bn && user.name_en && user.name_bn !== user.name_en
+                              ? `${user.name_bn} (${user.name_en})`
+                              : user.name_bn || user.name_en || user.name}
                           </div>
                         </div>
                       </td>
@@ -758,7 +760,15 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
                   />
                   <div>
                     <h4 className="font-bold text-gray-900 text-base flex items-center gap-2">
-                      <span>{selectedUserModal.name}</span>
+                      <span>
+                        {selectedUserModal.name_bn &&
+                        selectedUserModal.name_en &&
+                        selectedUserModal.name_bn !== selectedUserModal.name_en
+                          ? `${selectedUserModal.name_bn} (${selectedUserModal.name_en})`
+                          : selectedUserModal.name_bn ||
+                            selectedUserModal.name_en ||
+                            selectedUserModal.name}
+                      </span>
                       {selectedUserModal.warning_status && (
                         <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full">
                           <AlertTriangle className="w-3 h-3" />
@@ -795,11 +805,12 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
                     </span>
                   ) : (
                     <button
+                      type="button"
                       onClick={() => handleToggleStatus(selectedUserModal.id)}
-                      className={`text-[11px] hover:underline font-semibold cursor-pointer ${
+                      className={`mt-1 inline-flex items-center justify-center rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
                         selectedUserModal.is_active
-                          ? "text-red-600"
-                          : "text-[#16654e]"
+                          ? "border-red-200 bg-red-50 text-red-600 hover:bg-red-100"
+                          : "border-emerald-200 bg-emerald-50 text-[#16654e] hover:bg-emerald-100"
                       }`}
                     >
                       {selectedUserModal.is_active ? "Suspend User" : "Activate User"}
@@ -826,7 +837,7 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
                     </p>
                     <p className="text-lg font-extrabold text-amber-600 mt-1 flex items-center justify-center gap-1">
                       <Star className="w-4 h-4 fill-amber-500 text-amber-500" />
-                      <span>{selectedUserModal.average_rating || 0}</span>
+                      <span>{Number(selectedUserModal.average_rating || 0).toFixed(2)}</span>
                     </p>
                   </div>
 
@@ -851,72 +862,81 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
               )}
 
               {/* Detailed Specs Grid */}
-              <div className="bg-gray-50 rounded-xl p-4 space-y-2.5 border border-gray-100">
-                <div className="flex justify-between">
-                  <span className="text-gray-500 flex items-center gap-1.5">
-                    <MapPin className="w-3.5 h-3.5 text-gray-400" />
+              <div className="bg-gray-50 rounded-xl p-4 sm:p-5 space-y-3 border border-gray-200/80 text-[13px]">
+                <div className="flex items-start justify-between gap-4">
+                  <span className="text-gray-800 font-medium flex items-center gap-2 shrink-0">
+                    <MapPin className="w-4 h-4 text-gray-700 shrink-0" />
                     <span>
                       {selectedUserModal.roleRaw?.toLowerCase() === "seeker"
                         ? "Home Address:"
                         : "Base Location:"}
                     </span>
                   </span>
-                  <span className="font-semibold text-gray-900">
+                  <span className="font-semibold text-gray-900 text-right">
                     {selectedUserModal.base_location || "Not specified"}
-                    {selectedUserModal.working_radius_km
-                      ? ` (${selectedUserModal.working_radius_km} km radius)`
-                      : ""}
                   </span>
                 </div>
 
+                {selectedUserModal.working_radius_km ? (
+                  <div className="flex items-center justify-between gap-4">
+                    <span className="text-gray-800 font-medium flex items-center gap-2 shrink-0">
+                      <SlidersHorizontal className="w-4 h-4 text-gray-700 shrink-0" />
+                      <span>Working Radius:</span>
+                    </span>
+                    <span className="font-semibold text-gray-900 text-right">
+                      {selectedUserModal.working_radius_km} km
+                    </span>
+                  </div>
+                ) : null}
+
                 {selectedUserModal.latitude != null &&
                   selectedUserModal.longitude != null && (
-                    <div className="flex justify-between">
-                      <span className="text-gray-500 flex items-center gap-1.5">
-                        <MapPin className="w-3.5 h-3.5 text-gray-400" />
+                    <div className="flex items-center justify-between gap-4">
+                      <span className="text-gray-800 font-medium flex items-center gap-2 shrink-0">
+                        <MapPin className="w-4 h-4 text-gray-700 shrink-0" />
                         <span>Coordinates:</span>
                       </span>
-                      <span className="font-mono font-semibold text-gray-900">
+                      <span className="font-mono font-semibold text-gray-900 text-right">
                         {selectedUserModal.latitude}, {selectedUserModal.longitude}
                       </span>
                     </div>
                   )}
 
                 {selectedUserModal.roleRaw?.toLowerCase() !== "seeker" && (
-                  <div className="flex justify-between">
-                    <span className="text-gray-500 flex items-center gap-1.5">
-                      <Smartphone className="w-3.5 h-3.5 text-gray-400" />
+                  <div className="flex items-center justify-between gap-4">
+                    <span className="text-gray-800 font-medium flex items-center gap-2 shrink-0">
+                      <Smartphone className="w-4 h-4 text-gray-700 shrink-0" />
                       <span>Smartphone Access:</span>
                     </span>
-                    <span className="font-semibold text-gray-900">
+                    <span className="font-semibold text-gray-900 text-right">
                       {selectedUserModal.has_smartphone ? "Yes" : "No"}
                     </span>
                   </div>
                 )}
 
-                <div className="flex justify-between">
-                  <span className="text-gray-500 flex items-center gap-1.5">
-                    <Calendar className="w-3.5 h-3.5 text-gray-400" />
+                <div className="flex items-center justify-between gap-4">
+                  <span className="text-gray-800 font-medium flex items-center gap-2 shrink-0">
+                    <Calendar className="w-4 h-4 text-gray-700 shrink-0" />
                     <span>Member Since:</span>
                   </span>
-                  <span className="font-semibold text-gray-900">
+                  <span className="font-semibold text-gray-900 text-right">
                     {selectedUserModal.joinedDate || formatDate(selectedUserModal.created_at)}
                   </span>
                 </div>
 
-                <div className="flex justify-between">
-                  <span className="text-gray-500 flex items-center gap-1.5">
-                    <User className="w-3.5 h-3.5 text-gray-400" />
+                <div className="flex items-center justify-between gap-4">
+                  <span className="text-gray-800 font-medium flex items-center gap-2 shrink-0">
+                    <User className="w-4 h-4 text-gray-700 shrink-0" />
                     <span>Last Active:</span>
                   </span>
-                  <span className="font-semibold text-gray-900">
+                  <span className="font-semibold text-gray-900 text-right">
                     {formatTimeAgo(selectedUserModal.last_active_at)}
                   </span>
                 </div>
 
-                <div className="flex justify-between pt-1 border-t border-gray-200/60">
-                  <span className="text-gray-500">System User ID:</span>
-                  <span className="font-mono font-semibold text-gray-800">
+                <div className="flex items-center justify-between gap-4 pt-2 border-t border-gray-200/80">
+                  <span className="text-gray-800 font-medium shrink-0">System User ID:</span>
+                  <span className="font-mono font-semibold text-gray-900 text-right break-all">
                     {selectedUserModal.user_id || selectedUserModal.id}
                   </span>
                 </div>
@@ -925,14 +945,19 @@ export default function UserManagement({ currentUser, isSuperAdmin }) {
               {/* AI Review Summary (if provided by API) */}
               {(selectedUserModal.ai_review_summary_en ||
                 selectedUserModal.ai_review_summary_bn) && (
-                <div className="p-3.5 rounded-xl bg-emerald-50/60 border border-emerald-200">
-                  <div className="flex items-center gap-1.5 font-bold text-emerald-900 text-xs mb-1">
-                    <Sparkles className="w-3.5 h-3.5 text-emerald-700" />
+                <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200">
+                  <div className="flex items-center gap-2 font-bold text-emerald-950 text-[13px] mb-1.5">
+                    <Sparkles className="w-4 h-4 text-emerald-700" />
                     <span>AI Profile Assessment</span>
                   </div>
-                  <p className="text-xs text-emerald-800 leading-relaxed">
-                    {selectedUserModal.ai_review_summary_en ||
-                      selectedUserModal.ai_review_summary_bn}
+                  <p className="text-[13px] font-medium text-emerald-950 leading-relaxed">
+                    {selectedUserModal.ai_review_summary_bn &&
+                    selectedUserModal.ai_review_summary_en &&
+                    selectedUserModal.ai_review_summary_bn !==
+                      selectedUserModal.ai_review_summary_en
+                      ? `${selectedUserModal.ai_review_summary_bn} (${selectedUserModal.ai_review_summary_en})`
+                      : selectedUserModal.ai_review_summary_bn ||
+                        selectedUserModal.ai_review_summary_en}
                   </p>
                 </div>
               )}

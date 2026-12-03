@@ -147,7 +147,10 @@ export default function CreateSkillModal({
                   </option>
                   {availableCategories.map((cat) => (
                     <option key={cat.id} value={cat.id}>
-                      {cat.name || cat.name_en} (ID: {cat.id})
+                      {cat.name_bn && cat.name_en && cat.name_bn !== cat.name_en
+                        ? `${cat.name_bn} (${cat.name_en})`
+                        : cat.name_bn || cat.name_en || cat.name}{" "}
+                      (ID: {cat.id})
                     </option>
                   ))}
                 </>
