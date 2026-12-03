@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import {
-  RotateCcw,
   Download,
   Filter,
   CheckCircle2,
@@ -25,7 +24,7 @@ export default function AuditLogsScreen() {
   const [selectedAdmin, setSelectedAdmin] = useState("All Admins");
   const [selectedLogModal, setSelectedLogModal] = useState(null);
   const [toastMessage, setToastMessage] = useState(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
 
   const showToast = (msg) => {
     setToastMessage(msg);
@@ -94,11 +93,6 @@ export default function AuditLogsScreen() {
       cancelled = true;
     };
   }, [fetchLogs]);
-
-  const handleResetFilters = () => {
-    setSelectedAdmin("All Admins");
-    showToast("Audit filters reset.");
-  };
 
   const handleExport = () => {
     if (filteredLogs.length === 0) {
@@ -197,16 +191,8 @@ export default function AuditLogsScreen() {
             </select>
           </div>
 
-          {/* Reset & Export Buttons */}
+          {/* Export Button */}
           <div className="flex items-center gap-2">
-            <button
-              onClick={handleResetFilters}
-              className="py-2 px-3.5 border border-gray-200 hover:border-gray-300 bg-white hover:bg-gray-50 text-gray-700 text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 shadow-2xs transition cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Reset</span>
-            </button>
-
             <button
               onClick={handleExport}
               className="py-2 px-3.5 bg-[#16654e] hover:bg-[#125340] text-white text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 shadow-2xs transition cursor-pointer"
@@ -220,7 +206,12 @@ export default function AuditLogsScreen() {
 
       {/* Audit Log Timeline Card (Light / White Background Theme) */}
       <div className="bg-white rounded-2xl border border-gray-200/90 p-6 shadow-2xs">
-        {filteredLogs.length === 0 ? (
+        {isLoading ? (
+          <div className="py-12 text-center flex flex-col items-center justify-center">
+            <div className="w-8 h-8 border-3 border-[#16654e]/30 border-t-[#16654e] rounded-full animate-spin mx-auto mb-3" />
+            <p className="text-xs font-semibold text-gray-500">Loading audit logs...</p>
+          </div>
+        ) : filteredLogs.length === 0 ? (
           <div className="py-12 text-center flex flex-col items-center justify-center">
             <div className="w-10 h-10 rounded-full bg-emerald-50 text-[#16654e] flex items-center justify-center mb-2">
               <CheckCircle2 className="w-5 h-5" />
@@ -342,16 +333,16 @@ export default function AuditLogsScreen() {
             onClick={(e) => e.stopPropagation()}
             className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-gray-200 animate-in zoom-in-95 duration-150"
           >
-            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+            <div className="relative flex items-center justify-center pb-3 border-b border-gray-100">
               <div className="flex items-center gap-2">
                 <Shield className="w-5 h-5 text-[#16654e]" />
-                <h3 className="font-bold text-base text-gray-900">
-                  Immutable Audit Record ({selectedLogModal.id})
+                <h3 className="font-bold text-base text-gray-900 text-center">
+                  Immutable Audit Record
                 </h3>
               </div>
               <button
                 onClick={() => setSelectedLogModal(null)}
-                className="text-gray-400 hover:text-gray-600 text-lg p-1"
+                className="absolute right-0 text-gray-400 hover:text-gray-600 text-lg p-1"
               >
                 ✕
               </button>
@@ -360,26 +351,26 @@ export default function AuditLogsScreen() {
             <div className="py-4 space-y-3 text-xs">
               <div className="bg-gray-50 rounded-xl p-3.5 space-y-2">
                 <div className="flex justify-between">
-                  <span className="text-gray-500">Initiator Admin:</span>
+                  <span className="text-gray-800 font-medium">Initiator Admin:</span>
                   <span className="font-bold text-gray-900">{selectedLogModal.admin} ({selectedLogModal.adminRole})</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-gray-500">Action Type:</span>
+                  <span className="text-gray-800 font-medium">Action Type:</span>
                   <span className="font-bold text-emerald-700">{selectedLogModal.actionType}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-gray-500">Event Timestamp:</span>
-                  <span className="font-mono text-gray-800">{selectedLogModal.timestamp}</span>
+                  <span className="text-gray-800 font-medium">Event Timestamp:</span>
+                  <span className="font-mono font-medium text-gray-900">{selectedLogModal.timestamp}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-gray-500">Target Entity:</span>
+                  <span className="text-gray-800 font-medium">Target Entity:</span>
                   <span className="font-semibold text-gray-900">{selectedLogModal.target}</span>
                 </div>
               </div>
 
               <div>
-                <span className="text-gray-500 font-bold block mb-1">Details:</span>
-                <p className="bg-gray-50 p-3 rounded-xl border border-gray-200 text-gray-700 leading-relaxed">
+                <span className="text-gray-800 font-bold block mb-1">Details:</span>
+                <p className="bg-gray-50 p-3 rounded-xl border border-gray-200 text-gray-900 font-medium leading-relaxed">
                   {selectedLogModal.details}
                 </p>
               </div>

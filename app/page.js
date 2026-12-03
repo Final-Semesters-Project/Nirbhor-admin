@@ -246,13 +246,13 @@ export default function App() {
 
   // Logout handler
   const handleLogout = async () => {
-    await adminService.logout();
+    const res = await adminService.logout();
     setIsAuthenticated(false);
     setCurrentUser(null);
     if (typeof window !== "undefined") {
       window.history.replaceState(null, "", "/");
     }
-    showToast("Signed out successfully.");
+    showToast(res?.message || "Logged out successfully.");
   };
 
   // Review worker document handler (navigates to Document Verification screen)
@@ -325,7 +325,17 @@ export default function App() {
 
   // 2. Not logged in: render Login Screen
   if (!isAuthenticated) {
-    return <LoginScreen onLoginSuccess={handleLoginSuccess} />;
+    return (
+      <>
+        {toastNotification && (
+          <div className="fixed bottom-6 right-6 z-50 bg-gray-900 text-white text-xs font-semibold px-4 py-3 rounded-xl shadow-2xl border border-gray-700 flex items-center gap-2.5 animate-in fade-in slide-in-from-bottom-2">
+            <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>{toastNotification}</span>
+          </div>
+        )}
+        <LoginScreen onLoginSuccess={handleLoginSuccess} />
+      </>
+    );
   }
 
   // 3. Authenticated Admin Dashboard Layout

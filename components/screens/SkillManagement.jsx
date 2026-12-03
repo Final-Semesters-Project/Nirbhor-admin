@@ -230,7 +230,7 @@ export default function SkillManagement({ initialCategoryFilter = "all", current
               className="w-full px-3 py-2 text-xs rounded-lg border border-gray-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#16654e] focus:border-transparent font-medium cursor-pointer"
             >
               <option value="all">
-                All Categories{!isLoading ? ` (${skills.length})` : ""}
+                All Categories
               </option>
               {categories.map((cat) => (
                 <option key={cat.id} value={cat.id}>

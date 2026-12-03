@@ -32,7 +32,7 @@ export default function AdminManagement({
   const [selectedAdminModal, setSelectedAdminModal] = useState(null);
   const [toastMessage, setToastMessage] = useState(null);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
 
   const showToast = (msg) => {
     setToastMessage(msg);
@@ -210,9 +210,11 @@ export default function AdminManagement({
           />
         </div>
 
-        <span className="text-xs text-gray-400 font-medium">
-          Showing {filteredAdmins.length} platform administrators
-        </span>
+        {!isLoading && (
+          <span className="text-xs text-gray-400 font-medium">
+            Showing {filteredAdmins.length} platform administrators
+          </span>
+        )}
       </div>
 
       {/* Main Table (Light Background Theme) */}
@@ -230,7 +232,14 @@ export default function AdminManagement({
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100 text-sm">
-              {paginatedAdmins.length === 0 ? (
+              {isLoading ? (
+                <tr>
+                  <td colSpan={6} className="py-12 text-center text-gray-500">
+                    <div className="w-8 h-8 border-3 border-[#16654e]/30 border-t-[#16654e] rounded-full animate-spin mx-auto mb-3" />
+                    <p className="text-xs font-semibold text-gray-500">Loading administrators...</p>
+                  </td>
+                </tr>
+              ) : paginatedAdmins.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-gray-500">
                     <div className="flex flex-col items-center justify-center">
@@ -260,9 +269,6 @@ export default function AdminManagement({
                           <div>
                             <div className="font-semibold text-gray-900 leading-tight">
                               {admin.name}
-                            </div>
-                            <div className="text-[11px] text-gray-400 font-normal mt-0.5">
-                              {admin.role}
                             </div>
                           </div>
                         </div>
